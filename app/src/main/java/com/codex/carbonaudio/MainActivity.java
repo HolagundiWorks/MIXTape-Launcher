@@ -1,11 +1,11 @@
 package com.codex.carbonaudio;
 
+import android.Manifest;
 import android.app.Activity;
 import android.media.AudioManager;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
-import android.bluetooth.BluetoothAdapter;
 import android.content.ContentUris;
 import android.content.res.ColorStateList;
 import android.content.Context;
@@ -25,7 +25,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
+import android.content.pm.PackageManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -66,6 +68,7 @@ import java.util.Random;
 import java.lang.reflect.Method;
 
 public final class MainActivity extends Activity {
+    private static final int MEDIA_PERMISSION_REQUEST = 41;
     private static final int BG = Color.rgb(255, 255, 255);      // Pure white across all screens
     private static final int SURFACE = Color.rgb(255, 255, 255); // Carbon White
     private static final int RAISED = Color.rgb(255, 255, 255);
@@ -126,11 +129,22 @@ public final class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        enableBluetooth();
         createPlayer();
         enableHtcBeats();
         buildInterface();
-        loadLibrary();
+        ensureMediaPermission();
+    }
+
+    private void ensureMediaPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) { loadLibrary(); return; }
+        String permission=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED) loadLibrary();
+        else requestPermissions(new String[]{permission},MEDIA_PERMISSION_REQUEST);
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(requestCode,permissions,results);
+        if(requestCode==MEDIA_PERMISSION_REQUEST&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)loadLibrary();
     }
 
     private void createPlayer() {
@@ -204,7 +218,7 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(waveTick);host.removeAllViews();
         int ivory=BG,ink=WHITE;FrameLayout console=new FrameLayout(this);console.setBackgroundColor(BG);host.addView(console,new LinearLayout.LayoutParams(-1,-1));
         ImageView eqMark=new ImageView(this);eqMark.setImageResource(R.drawable.ic_material_equalizer);eqMark.setColorFilter(ink);eqMark.setPadding(dp(8),dp(8),dp(8),dp(8));console.addView(eqMark,frameAt(12,6,42,42));
-        Switch power=new Switch(this);power.setText(eqEnabled?" EQ ON":" EQ OFF");power.setTextColor(ink);power.setTextSize(9);power.setThumbTintList(ColorStateList.valueOf(ORANGE));power.setTrackTintList(ColorStateList.valueOf(RAISED));power.setChecked(eqEnabled);power.setContentDescription("Equalizer power");power.setOnCheckedChangeListener((button,checked)->{eqEnabled=checked;player.setEqualizer(checked?equalizer:null);button.setText(checked?" EQ ON":" EQ OFF");});console.addView(power,frameAt(52,8,100,38));
+        Switch power=new Switch(this);power.setText(eqEnabled?" EQ ON":" EQ OFF");power.setTextColor(ink);power.setTextSize(9);if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.M){power.setThumbTintList(ColorStateList.valueOf(ORANGE));power.setTrackTintList(ColorStateList.valueOf(RAISED));}power.setChecked(eqEnabled);power.setContentDescription("Equalizer power");power.setOnCheckedChangeListener((button,checked)->{eqEnabled=checked;player.setEqualizer(checked?equalizer:null);button.setText(checked?" EQ ON":" EQ OFF");});console.addView(power,frameAt(52,8,100,38));
         TextView title=label("MIXTAPE SOUND CHARACTER",15,ink,true);title.setGravity(Gravity.CENTER);console.addView(title,frameAt(170,7,292,40));
         TextView dsp=label(htcBeatsActive?"HTC BEATS  •  ACTIVE":"SOFTWARE EQ",9,htcBeatsActive?ORANGE:MUTED,true);dsp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);console.addView(dsp,frameAt(466,8,158,38));
         LinearLayout presets=row();for(String name:new String[]{"FLAT","BEATS","ROCK","VOCAL","JAZZ","CLASSIC","ELECTRO"}){Button b=button(name,8,ink,v->{activeCustom=-1;applyEqProfile(((Button)v).getText().toString());showEqualizerScreen();});boolean active=activeCustom<0&&name.equals(eqProfile);b.setTextColor(active?ORANGE:ink);b.setBackgroundColor(Color.TRANSPARENT);b.setElevation(0);b.setPadding(0,0,0,0);b.setMinHeight(0);b.setGravity(Gravity.CENTER);presets.addView(b,new LinearLayout.LayoutParams(0,dp(34),1f));}console.addView(presets,frameAt(16,46,608,34));
@@ -335,11 +349,6 @@ public final class MainActivity extends Activity {
             InputStream in = getContentResolver().openInputStream(u);
             Bitmap b = BitmapFactory.decodeStream(in); if (in != null) in.close(); return b;
         } catch (Exception ignored) { return null; }
-    }
-
-    private void enableBluetooth() {
-        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
-        if (bt != null && !bt.isEnabled()) bt.enable();
     }
 
     @Override protected void onResume() {
@@ -490,7 +499,7 @@ public final class MainActivity extends Activity {
         CassetteView(Context c){super(c);Typeface loaded;Bitmap image=null;try{loaded=Typeface.createFromAsset(getAssets(),"fonts/allura.ttf");}catch(RuntimeException ignored){loaded=Typeface.create("cursive",Typeface.ITALIC);}try(InputStream in=getAssets().open("images/cassette_mechanism.png")){image=BitmapFactory.decodeStream(in);}catch(Exception ignored){}titleTypeface=loaded;mechanismImage=image;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription("Realistic audio cassette player");}
         void setTrack(String title,String artistName,String albumName){track=title==null?"Untitled":title;artist=artistName==null?"":artistName;album=albumName==null?"":albumName;setContentDescription("Cassette playing "+track+" by "+artist+" from "+album);invalidate();}
         @Override protected void onDraw(Canvas c){drawWhiteScratchCassette(c);}
-        private void drawWhiteScratchCassette(Canvas c){super.onDraw(c);c.drawColor(BG);float w=getWidth(),h=getHeight(),leftX=dp(174),rightX=dp(346),cy=dp(166),reelR=dp(30);RectF body=new RectF(dp(7),dp(5),w-dp(7),h-dp(5));p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShadowLayer(dp(5),0,dp(2),0x33000000);c.drawRoundRect(body,dp(12),dp(12),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(LINE);c.drawRoundRect(new RectF(dp(22),dp(19),w-dp(22),h-dp(39)),dp(10),dp(10),p);
+        private void drawWhiteScratchCassette(Canvas c){c.drawColor(BG);float w=getWidth(),h=getHeight(),leftX=dp(174),rightX=dp(346),cy=dp(166),reelR=dp(30);RectF body=new RectF(dp(7),dp(5),w-dp(7),h-dp(5));p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setShadowLayer(dp(5),0,dp(2),0x33000000);c.drawRoundRect(body,dp(12),dp(12),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(LINE);c.drawRoundRect(new RectF(dp(22),dp(19),w-dp(22),h-dp(39)),dp(10),dp(10),p);
             p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(titleTypeface);p.setTextSize(dp(30));p.setColor(BLUE);c.drawText(fitText(track,p,dp(230)),w/2f,dp(54),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(WHITE);c.drawText(fitText(artist,p,dp(200)),w/2f,dp(74),p);
             RectF mechanism=new RectF(w/2f-dp(185),cy-dp(60),w/2f+dp(185),cy+dp(60));float cassetteRadius=dp(8);c.save();android.graphics.Path cassetteClip=new android.graphics.Path();cassetteClip.addRoundRect(mechanism,cassetteRadius,cassetteRadius,android.graphics.Path.Direction.CW);c.clipPath(cassetteClip);p.setStyle(Paint.Style.FILL);if(mechanismImage!=null)c.drawBitmap(mechanismImage,null,mechanism,p);else{p.setColor(Color.rgb(20,20,20));c.drawRoundRect(mechanism,cassetteRadius,cassetteRadius,p);}c.restore();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(LINE);c.drawRoundRect(mechanism,cassetteRadius,cassetteRadius,p);
             float seekLeft=w/2f-dp(150),seekRight=w/2f+dp(150),seekY=dp(239),ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(LINE);c.drawLine(seekLeft,seekY,seekRight,seekY,p);float seekX=seekLeft+(seekRight-seekLeft)*ratio;p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(seekLeft,seekY,seekX,seekY,p);p.setStyle(Paint.Style.FILL);c.drawCircle(seekX,seekY,dp(6),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.WHITE);c.drawCircle(seekX,seekY,dp(8),p);p.setStrokeCap(Paint.Cap.BUTT);
@@ -498,7 +507,7 @@ public final class MainActivity extends Activity {
             android.graphics.Path base=new android.graphics.Path();base.moveTo(dp(98),h-dp(66));base.lineTo(w-dp(98),h-dp(66));base.lineTo(w-dp(72),h);base.lineTo(dp(72),h);base.close();p.setColor(Color.WHITE);p.setShadowLayer(dp(4),0,-dp(2),0x33000000);c.drawPath(base,p);p.clearShadowLayer();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(LINE);c.drawPath(base,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(14));float brandX=w/2f-dp(34);p.setColor(ORANGE);c.drawText("MIX",brandX,h-dp(34),p);p.setTypeface(Typeface.DEFAULT);p.setColor(Color.rgb(28,28,28));c.drawText("Tape",brandX+dp(31),h-dp(34),p);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(5));p.setLetterSpacing(.38f);p.setColor(Color.rgb(90,88,83));c.drawText("LAUNCHER",w/2f,h-dp(23),p);p.setLetterSpacing(0);p.setTextSize(dp(5));p.setColor(Color.rgb(105,102,96));c.drawText("TYPE I  •  NORMAL POSITION  •  120 MIN",w/2f,h-dp(11),p);p.setTextAlign(Paint.Align.LEFT);
             for(float sx:new float[]{dp(16),w-dp(16)})for(float sy:new float[]{dp(15),h-dp(15)})drawScrew(c,sx,sy);
         }
-        private void drawAmoledCassette(Canvas c){super.onDraw(c);c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight(),leftX=dp(175),discX=dp(430),cy=dp(165),leftR=dp(31),discR=Math.min(dp(112),h*.315f);p.setStyle(Paint.Style.FILL);
+        private void drawAmoledCassette(Canvas c){c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight(),leftX=dp(175),discX=dp(430),cy=dp(165),leftR=dp(31),discR=Math.min(dp(112),h*.315f);p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(dp(22));p.setColor(Color.WHITE);c.drawText(fitText(track,p,dp(235)),dp(245),dp(51),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(Color.rgb(165,165,170));c.drawText(fitText(artist,p,dp(220)),dp(245),dp(71),p);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));p.setColor(Color.rgb(75,75,80));c.drawCircle(leftX,cy,leftR,p);p.setStrokeWidth(dp(1));for(int i=1;i<5;i++){p.setColor(Color.rgb(35+i*7,35+i*7,39+i*7));c.drawCircle(leftX,cy,leftR*i/5f,p);}float angle=player!=null?(player.getTime()%4200L)/4200f*360f:0f;p.setStrokeWidth(dp(3));p.setColor(BLUE);double la=Math.toRadians(angle);c.drawLine(leftX,cy,leftX+(float)Math.cos(la)*leftR*.82f,cy+(float)Math.sin(la)*leftR*.82f,p);
             p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(discX,cy,discR,Color.rgb(42,42,46),Color.rgb(5,5,7),Shader.TileMode.CLAMP));c.drawCircle(discX,cy,discR,p);p.setShader(null);p.setStyle(Paint.Style.STROKE);for(int i=1;i<18;i++){p.setStrokeWidth(dp(1));p.setColor(i%3==0?Color.rgb(58,58,62):Color.rgb(31,31,34));c.drawCircle(discX,cy,discR*i/18f,p);}p.setStrokeWidth(dp(5));p.setColor(Color.rgb(45,45,50));c.drawCircle(discX,cy,discR+dp(7),p);float ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setColor(BLUE);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(new RectF(discX-discR-dp(7),cy-discR-dp(7),discX+discR+dp(7),cy+discR+dp(7)),-90,ratio*360f,false,p);p.setStrokeCap(Paint.Cap.BUTT);p.setStrokeWidth(dp(4));p.setColor(Color.WHITE);double a=Math.toRadians(angle-90);c.drawLine(discX+(float)Math.cos(a)*discR*.55f,cy+(float)Math.sin(a)*discR*.55f,discX+(float)Math.cos(a)*discR*.9f,cy+(float)Math.sin(a)*discR*.9f,p);p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(18,18,20));c.drawCircle(discX,cy,dp(18),p);p.setColor(BLUE);c.drawCircle(discX,cy,dp(4),p);
@@ -508,7 +517,7 @@ public final class MainActivity extends Activity {
         private void drawReel(Canvas c,float x,float y,float r,float angle){p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(18,18,19));p.setShadowLayer(dp(3),0,dp(2),0x88000000);c.drawCircle(x,y,r+dp(7),p);p.clearShadowLayer();p.setShader(new RadialGradient(x-dp(5),y-dp(5),r+dp(2),Color.rgb(225,223,214),Color.rgb(55,55,56),Shader.TileMode.CLAMP));c.drawCircle(x,y,r+dp(2),p);p.setShader(null);p.setColor(Color.rgb(10,10,11));c.drawCircle(x,y,r*.67f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.SQUARE);p.setStrokeWidth(dp(5));p.setColor(Color.rgb(226,224,215));for(int i=0;i<10;i++){double q=Math.toRadians(i*36+angle);c.drawLine(x+(float)Math.cos(q)*r*.43f,y+(float)Math.sin(q)*r*.43f,x+(float)Math.cos(q)*r*.73f,y+(float)Math.sin(q)*r*.73f,p);}p.setStrokeCap(Paint.Cap.BUTT);p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(x,y,dp(8),Color.rgb(80,80,82),Color.rgb(5,5,6),Shader.TileMode.CLAMP));c.drawCircle(x,y,dp(8),p);p.setShader(null);}
         @Override public boolean onTouchEvent(MotionEvent e){float seekLeft=getWidth()/2f-dp(150),seekRight=getWidth()/2f+dp(150),seekY=dp(239);if(e.getAction()==MotionEvent.ACTION_DOWN&&Math.abs(e.getY()-seekY)<=dp(18)&&e.getX()>=seekLeft-dp(10)&&e.getX()<=seekRight+dp(10)){seeking=true;swipeBlocked=true;}if(seeking&&(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP)){if(player!=null&&player.getLength()>0)player.setPosition(Math.max(0f,Math.min(1f,(e.getX()-seekLeft)/(seekRight-seekLeft))));invalidate();if(e.getAction()==MotionEvent.ACTION_UP)seeking=false;return true;}if(e.getAction()==MotionEvent.ACTION_CANCEL)seeking=false;return true;}
         private void drawIvoryCassette(Canvas c){
-            super.onDraw(c);float outerW=getWidth(),outerH=getHeight(),h=outerH-dp(8),w=Math.min(outerW-dp(12),h*1.58f),x0=(outerW-w)/2f;c.drawColor(BG);c.save();c.translate(x0,dp(4));float s=Math.min(w,h);
+            float outerW=getWidth(),outerH=getHeight(),h=outerH-dp(8),w=Math.min(outerW-dp(12),h*1.58f),x0=(outerW-w)/2f;c.drawColor(BG);c.save();c.translate(x0,dp(4));float s=Math.min(w,h);
             RectF body=new RectF(dp(3),dp(3),w-dp(3),h-dp(3));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(244,242,229),Color.rgb(211,209,196),Shader.TileMode.CLAMP));p.setShadowLayer(dp(6),0,dp(3),0x99000000);c.drawRoundRect(body,dp(8),dp(8),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(35,35,34));c.drawRoundRect(body,dp(8),dp(8),p);
             p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(30,30,30));p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(18));c.drawText("A",dp(34),dp(34),p);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(dp(22));p.setColor(Color.rgb(22,22,22));c.drawText(fitText(track,p,w-dp(120)),w/2f,dp(61),p);p.setTypeface(Typeface.create("calibri",Typeface.NORMAL));p.setTextSize(dp(8));c.drawText(fitText(artist,p,w-dp(180)),w/2f,dp(80),p);p.setTextAlign(Paint.Align.LEFT);
@@ -516,7 +525,7 @@ public final class MainActivity extends Activity {
             android.graphics.Path shelf=new android.graphics.Path();shelf.moveTo(w*.25f,h*.76f);shelf.lineTo(w*.75f,h*.76f);shelf.lineTo(w*.82f,h-dp(3));shelf.lineTo(w*.18f,h-dp(3));shelf.close();p.setColor(Color.rgb(232,230,217));p.setShadowLayer(dp(5),0,-dp(2),0x55000000);c.drawPath(shelf,p);p.clearShadowLayer();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.rgb(155,154,145));c.drawPath(shelf,p);p.setStyle(Paint.Style.FILL);
             for(float x:new float[]{dp(12),w-dp(12)})for(float y:new float[]{dp(12),h-dp(12)})drawScrew(c,x,y);c.restore();
         }
-        private void drawLegacyCassette(Canvas c){super.onDraw(c);float outerW=getWidth(),outerH=getHeight(),h=outerH-dp(8),w=Math.min(outerW-dp(12),h*1.58f),x0=(outerW-w)/2f;c.drawColor(Color.rgb(12,13,15));c.save();c.translate(x0,dp(4));float s=Math.min(w,h);RectF body=new RectF(dp(3),dp(3),w-dp(3),h-dp(3));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(70,72,76),Color.rgb(20,21,24),Shader.TileMode.CLAMP));p.setShadowLayer(dp(5),0,dp(3),0x66000000);c.drawRoundRect(body,dp(7),dp(7),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(8,8,10));c.drawRoundRect(body,dp(7),dp(7),p);
+        private void drawLegacyCassette(Canvas c){float outerW=getWidth(),outerH=getHeight(),h=outerH-dp(8),w=Math.min(outerW-dp(12),h*1.58f),x0=(outerW-w)/2f;c.drawColor(Color.rgb(12,13,15));c.save();c.translate(x0,dp(4));float s=Math.min(w,h);RectF body=new RectF(dp(3),dp(3),w-dp(3),h-dp(3));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(70,72,76),Color.rgb(20,21,24),Shader.TileMode.CLAMP));p.setShadowLayer(dp(5),0,dp(3),0x66000000);c.drawRoundRect(body,dp(7),dp(7),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(8,8,10));c.drawRoundRect(body,dp(7),dp(7),p);
             RectF label=new RectF(dp(18),dp(16),w-dp(18),h*.31f);p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(245,241,229));p.setShadowLayer(dp(2),0,dp(1),0x88000000);c.drawRoundRect(label,dp(3),dp(3),p);p.clearShadowLayer();float brandRight=label.left+dp(82),textLeft=brandRight+dp(12),textRight=label.right-dp(12);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(getResources().getDisplayMetrics().density*9f);p.setColor(PINK);String albumBrand=album.length()==0?"UNKNOWN ALBUM":album;int albumCut=Math.max(1,p.breakText(albumBrand,true,dp(68),null));String albumLine1=albumBrand.substring(0,albumCut).trim(),albumLine2=albumCut<albumBrand.length()?fitText(albumBrand.substring(albumCut).trim(),p,dp(68)):"";c.drawText(albumLine1,label.left+dp(8),label.top+dp(25),p);if(albumLine2.length()>0)c.drawText(albumLine2,label.left+dp(8),label.top+dp(42),p);p.setStrokeWidth(dp(1));c.drawLine(textLeft,label.top+dp(30),textRight,label.top+dp(30),p);c.drawLine(textLeft,label.top+dp(52),textRight,label.top+dp(52),p);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(getResources().getDisplayMetrics().density*12f);p.setColor(BLUE);String shown=fitText(track,p,textRight-textLeft);c.drawText(shown,textLeft,label.top+dp(27),p);p.setTypeface(Typeface.create("calibri",Typeface.BOLD));p.setTextSize(getResources().getDisplayMetrics().density*7.5f);p.setColor(Color.rgb(45,45,45));String detail=fitText(artist,p,textRight-textLeft-dp(90));c.drawText(detail,textLeft,label.top+dp(48),p);p.setTextSize(getResources().getDisplayMetrics().density*7f);p.setColor(PINK);p.setTextAlign(Paint.Align.RIGHT);c.drawText(library.size()+" TRACKS",textRight,label.top+dp(48),p);p.setTextAlign(Paint.Align.LEFT);p.setColor(PINK);c.drawRect(label.left,label.bottom-dp(18),label.right,label.bottom,p);
             RectF window=new RectF(dp(28),h*.36f,w-dp(28),h*.72f);p.setShader(new LinearGradient(0,window.top,0,window.bottom,Color.rgb(18,19,22),Color.rgb(4,4,5),Shader.TileMode.CLAMP));c.drawRoundRect(window,dp(4),dp(4),p);p.setShader(null);float cy=window.centerY(),r=s*.115f,left=w*.32f,right=w*.68f;p.setColor(Color.rgb(80,42,34));c.drawCircle(left,cy,r*1.42f,p);c.drawCircle(right,cy,r*1.42f,p);p.setColor(Color.rgb(28,12,10));c.drawRect(left,cy-r*.7f,right,cy+r*.7f,p);drawReel(c,left,cy,r);drawReel(c,right,cy,r);
             RectF lower=new RectF(w*.22f,h*.77f,w*.78f,h*.91f);p.setColor(Color.rgb(38,39,43));c.drawRoundRect(lower,dp(2),dp(2),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.rgb(120,122,126));c.drawRoundRect(lower,dp(2),dp(2),p);p.setStyle(Paint.Style.FILL);for(float x:new float[]{dp(11),w-dp(11)})for(float y:new float[]{dp(11),h-dp(11)})drawScrew(c,x,y);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(6));p.setColor(Color.rgb(205,205,205));c.drawText("C60  HIGH OUTPUT",dp(20),h*.95f,p);c.restore();
