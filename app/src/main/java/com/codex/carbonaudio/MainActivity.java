@@ -7,6 +7,7 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.bluetooth.BluetoothAdapter;
 import android.content.ContentUris;
+import android.content.res.ColorStateList;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -65,12 +66,12 @@ import java.util.Random;
 import java.lang.reflect.Method;
 
 public final class MainActivity extends Activity {
-    private static final int BG = Color.rgb(8, 9, 11);
-    private static final int SURFACE = Color.rgb(20, 21, 24);
-    private static final int RAISED = Color.rgb(31, 32, 36);
-    private static final int LINE = Color.rgb(75, 77, 82);
-    private static final int WHITE = Color.rgb(245, 245, 245);
-    private static final int MUTED = Color.rgb(165, 168, 175);
+    private static final int BG = Color.rgb(244, 244, 244);      // Carbon Gray 10
+    private static final int SURFACE = Color.rgb(255, 255, 255); // Carbon White
+    private static final int RAISED = Color.rgb(224, 224, 224);  // Carbon Gray 20
+    private static final int LINE = Color.rgb(141, 141, 141);    // Carbon Gray 50
+    private static final int WHITE = Color.rgb(22, 22, 22);      // Carbon Gray 100 / ink
+    private static final int MUTED = Color.rgb(82, 82, 82);      // Carbon Gray 70
     private static final int BLUE = Color.rgb(15, 98, 254); // Carbon Blue 60
     private static final int ORANGE = Color.rgb(242, 92, 0);
     private static final int CYAN = Color.rgb(120, 169, 255);
@@ -152,7 +153,7 @@ public final class MainActivity extends Activity {
     private void showPlayerScreen() {
         currentPage=0;
         host.removeAllViews();
-        FrameLayout deck=new FrameLayout(this);deck.setBackgroundColor(Color.BLACK);host.addView(deck,new LinearLayout.LayoutParams(-1,-1));
+        FrameLayout deck=new FrameLayout(this);deck.setBackgroundColor(BG);host.addView(deck,new LinearLayout.LayoutParams(-1,-1));
         cassette=new CassetteView(this);if(currentIndex>=0)cassette.setTrack(library.get(currentIndex).title,library.get(currentIndex).artist,library.get(currentIndex).album);deck.addView(cassette,new FrameLayout.LayoutParams(-1,-1));
         status=label("",10,Color.WHITE,true);status.setVisibility(View.INVISIBLE);deck.addView(status,frameAt(0,0,1,1));
         ImageButton bluetooth=iconButton(R.drawable.ic_material_bluetooth,v->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),false);bluetooth.setColorFilter(Color.BLACK);deck.addView(bluetooth,frameAt(588,8,44,44));
@@ -175,9 +176,9 @@ public final class MainActivity extends Activity {
         currentPage=1;
         handler.removeCallbacks(waveTick);
         host.removeAllViews();
-        FrameLayout screen=new FrameLayout(this);screen.setBackgroundColor(Color.BLACK);host.addView(screen,new LinearLayout.LayoutParams(-1,-1));
-        FrameLayout inlay=new FrameLayout(this);inlay.setBackgroundColor(Color.BLACK);screen.addView(inlay,frameAt(10,8,620,344));
-        TextView archive=label("MIXTape Launcher  •  AUDIO ARCHIVE",10,Color.WHITE,false);inlay.addView(archive,frameAt(10,5,300,24));
+        FrameLayout screen=new FrameLayout(this);screen.setBackgroundColor(BG);host.addView(screen,new LinearLayout.LayoutParams(-1,-1));
+        FrameLayout inlay=new FrameLayout(this);inlay.setBackgroundColor(BG);screen.addView(inlay,frameAt(10,8,620,344));
+        TextView archive=label("MIXTape Launcher  •  AUDIO ARCHIVE",10,WHITE,false);inlay.addView(archive,frameAt(10,5,300,24));
         TextView year=label("2026 ©    ◉",10,MUTED,false);year.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);inlay.addView(year,frameAt(450,5,112,24));
         LinearLayout top=row();
         songsTab=playlistTab("SONGS",0); artistsTab=playlistTab("ARTISTS",1); albumsTab=playlistTab("ALBUMS",2);
@@ -185,12 +186,12 @@ public final class MainActivity extends Activity {
         count=label("",1,Color.TRANSPARENT,false);count.setVisibility(View.INVISIBLE);inlay.addView(count,frameAt(0,0,1,1));
         updatePlaylistTabs();
         SearchView search=new SearchView(this);search.setQueryHint("Find a song, artist or album");search.setIconifiedByDefault(false);search.setBackgroundColor(Color.TRANSPARENT);search.setVisibility(View.GONE);
-        int searchId=getResources().getIdentifier("search_src_text","id","android");TextView searchText=(TextView)search.findViewById(searchId);if(searchText!=null){searchText.setTextColor(Color.WHITE);searchText.setHintTextColor(MUTED);searchText.setTextSize(11);}
-        int magId=getResources().getIdentifier("search_mag_icon","id","android");ImageView mag=(ImageView)search.findViewById(magId);if(mag!=null)mag.setColorFilter(Color.WHITE);int closeId=getResources().getIdentifier("search_close_btn","id","android");ImageView close=(ImageView)search.findViewById(closeId);if(close!=null)close.setColorFilter(Color.WHITE);
+        int searchId=getResources().getIdentifier("search_src_text","id","android");TextView searchText=(TextView)search.findViewById(searchId);if(searchText!=null){searchText.setTextColor(WHITE);searchText.setHintTextColor(MUTED);searchText.setTextSize(11);}
+        int magId=getResources().getIdentifier("search_mag_icon","id","android");ImageView mag=(ImageView)search.findViewById(magId);if(mag!=null)mag.setColorFilter(WHITE);int closeId=getResources().getIdentifier("search_close_btn","id","android");ImageView close=(ImageView)search.findViewById(closeId);if(close!=null)close.setColorFilter(WHITE);
         search.setOnQueryTextListener(new SearchView.OnQueryTextListener(){ public boolean onQueryTextSubmit(String q){filter(q);return true;} public boolean onQueryTextChange(String q){filter(q);return true;} });
         inlay.addView(search,frameAt(6,59,556,38));
-        FrameLayout searchCircle=new FrameLayout(this);searchCircle.setBackground(oval(Color.TRANSPARENT,LINE));ImageButton searchButton=iconButton(R.drawable.ic_material_search,v->{boolean opening=search.getVisibility()!=View.VISIBLE;search.setVisibility(opening?View.VISIBLE:View.GONE);if(opening){search.setIconified(false);search.requestFocus();}else{search.setQuery("",false);filter("");}} ,false);searchButton.setColorFilter(Color.WHITE);searchButton.setContentDescription("Open playlist search");searchCircle.addView(searchButton,new FrameLayout.LayoutParams(-1,-1));inlay.addView(searchCircle,frameAt(518,24,38,38));
-        View rule=new View(this);rule.setBackgroundColor(Color.rgb(55,55,60));inlay.addView(rule,frameAt(12,96,544,1));
+        FrameLayout searchCircle=new FrameLayout(this);searchCircle.setBackground(oval(Color.TRANSPARENT,LINE));ImageButton searchButton=iconButton(R.drawable.ic_material_search,v->{boolean opening=search.getVisibility()!=View.VISIBLE;search.setVisibility(opening?View.VISIBLE:View.GONE);if(opening){search.setIconified(false);search.requestFocus();}else{search.setQuery("",false);filter("");}} ,false);searchButton.setColorFilter(WHITE);searchButton.setContentDescription("Open playlist search");searchCircle.addView(searchButton,new FrameLayout.LayoutParams(-1,-1));inlay.addView(searchCircle,frameAt(518,24,38,38));
+        View rule=new View(this);rule.setBackgroundColor(RAISED);inlay.addView(rule,frameAt(12,96,544,1));
         list=new ListView(this);list.setBackgroundColor(Color.TRANSPARENT);list.setDivider(null);list.setDividerHeight(0);list.setSelector(android.R.color.transparent);list.setVerticalScrollBarEnabled(false);
         adapter=new TrackAdapter(); list.setAdapter(adapter); list.setOnItemClickListener((p,v,pos,id)->{playTrack(visible.get(pos));showPlayerScreen();});
         inlay.addView(list,frameAt(10,102,552,232));inlay.addView(new InlaySpineView(this),frameAt(568,28,44,304));
@@ -201,15 +202,15 @@ public final class MainActivity extends Activity {
     private void showEqualizerScreen() {
         currentPage=-1;
         handler.removeCallbacks(waveTick);host.removeAllViews();
-        int ivory=Color.BLACK,ink=Color.WHITE;FrameLayout console=new FrameLayout(this);console.setBackgroundColor(Color.BLACK);host.addView(console,new LinearLayout.LayoutParams(-1,-1));
+        int ivory=BG,ink=WHITE;FrameLayout console=new FrameLayout(this);console.setBackgroundColor(BG);host.addView(console,new LinearLayout.LayoutParams(-1,-1));
         ImageView eqMark=new ImageView(this);eqMark.setImageResource(R.drawable.ic_material_equalizer);eqMark.setColorFilter(ink);eqMark.setPadding(dp(8),dp(8),dp(8),dp(8));console.addView(eqMark,frameAt(12,6,42,42));
-        Switch power=new Switch(this);power.setText(eqEnabled?" EQ ON":" EQ OFF");power.setTextColor(ink);power.setTextSize(9);power.setChecked(eqEnabled);power.setContentDescription("Equalizer power");power.setOnCheckedChangeListener((button,checked)->{eqEnabled=checked;player.setEqualizer(checked?equalizer:null);button.setText(checked?" EQ ON":" EQ OFF");});console.addView(power,frameAt(52,8,100,38));
+        Switch power=new Switch(this);power.setText(eqEnabled?" EQ ON":" EQ OFF");power.setTextColor(ink);power.setTextSize(9);power.setThumbTintList(ColorStateList.valueOf(ORANGE));power.setTrackTintList(ColorStateList.valueOf(RAISED));power.setChecked(eqEnabled);power.setContentDescription("Equalizer power");power.setOnCheckedChangeListener((button,checked)->{eqEnabled=checked;player.setEqualizer(checked?equalizer:null);button.setText(checked?" EQ ON":" EQ OFF");});console.addView(power,frameAt(52,8,100,38));
         TextView title=label("MIXTAPE SOUND CHARACTER",15,ink,true);title.setGravity(Gravity.CENTER);console.addView(title,frameAt(170,7,292,40));
-        TextView dsp=label(htcBeatsActive?"HTC BEATS  •  ACTIVE":"SOFTWARE EQ",9,htcBeatsActive?BLUE:Color.DKGRAY,true);dsp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);console.addView(dsp,frameAt(466,8,158,38));
-        LinearLayout presets=row();for(String name:new String[]{"FLAT","BEATS","ROCK","VOCAL","JAZZ","CLASSIC","ELECTRO"}){Button b=button(name,8,ink,v->{activeCustom=-1;applyEqProfile(((Button)v).getText().toString());showEqualizerScreen();});boolean active=activeCustom<0&&name.equals(eqProfile);b.setTextColor(active?BLUE:ink);b.setBackgroundColor(Color.TRANSPARENT);b.setElevation(0);presets.addView(b,new LinearLayout.LayoutParams(0,dp(28),1f));}console.addView(presets,frameAt(16,48,608,28));
-        LinearLayout customs=row();for(int i=0;i<3;i++){final int slot=i;String name="CUSTOM "+(i+1);Button b=button(name,9,ink,v->{loadCustomEq(slot);showEqualizerScreen();});boolean active=activeCustom==i;b.setTextColor(active?BLUE:ink);b.setBackgroundColor(Color.TRANSPARENT);b.setElevation(0);customs.addView(b,new LinearLayout.LayoutParams(0,dp(28),1f));}console.addView(customs,frameAt(16,79,608,28));
+        TextView dsp=label(htcBeatsActive?"HTC BEATS  •  ACTIVE":"SOFTWARE EQ",9,htcBeatsActive?ORANGE:MUTED,true);dsp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);console.addView(dsp,frameAt(466,8,158,38));
+        LinearLayout presets=row();for(String name:new String[]{"FLAT","BEATS","ROCK","VOCAL","JAZZ","CLASSIC","ELECTRO"}){Button b=button(name,8,ink,v->{activeCustom=-1;applyEqProfile(((Button)v).getText().toString());showEqualizerScreen();});boolean active=activeCustom<0&&name.equals(eqProfile);b.setTextColor(active?ORANGE:ink);b.setBackgroundColor(Color.TRANSPARENT);b.setElevation(0);presets.addView(b,new LinearLayout.LayoutParams(0,dp(28),1f));}console.addView(presets,frameAt(16,48,608,28));
+        LinearLayout customs=row();for(int i=0;i<3;i++){final int slot=i;String name="CUSTOM "+(i+1);Button b=button(name,9,ink,v->{loadCustomEq(slot);showEqualizerScreen();});boolean active=activeCustom==i;b.setTextColor(active?ORANGE:ink);b.setBackgroundColor(Color.TRANSPARENT);b.setElevation(0);customs.addView(b,new LinearLayout.LayoutParams(0,dp(28),1f));}console.addView(customs,frameAt(16,79,608,28));
         console.addView(new ProEqBankView(this),frameAt(16,112,608,214));
-        TextView note=label(activeCustom>=0?"CUSTOM SLOT — EDITABLE  •  AUTO-SAVED":"FACTORY PRESET — LOCKED  •  SELECT A CUSTOM SLOT TO EDIT",8,activeCustom>=0?BLUE:MUTED,true);note.setGravity(Gravity.CENTER);console.addView(note,frameAt(70,332,500,18));
+        TextView note=label(activeCustom>=0?"CUSTOM SLOT — EDITABLE  •  AUTO-SAVED":"FACTORY PRESET — LOCKED  •  SELECT A CUSTOM SLOT TO EDIT",8,activeCustom>=0?ORANGE:MUTED,true);note.setGravity(Gravity.CENTER);console.addView(note,frameAt(70,332,500,18));
         startWaveRefresh();
     }
 
@@ -312,12 +313,12 @@ public final class MainActivity extends Activity {
         adapter.notifyDataSetChanged(); count.setText(visible.size() + " TRACKS");
     }
     private Button playlistTab(String text,final int mode) {
-        Button b=button(text,9,Color.WHITE,v->{playlistSort=mode;updatePlaylistTabs();filter(playlistQuery);});
+        Button b=button(text,9,WHITE,v->{playlistSort=mode;updatePlaylistTabs();filter(playlistQuery);});
         b.setAllCaps(false);b.setPadding(dp(4),0,dp(4),0);return b;
     }
     private void updatePlaylistTabs() {
         Button[] tabs={songsTab,artistsTab,albumsTab};
-        for(int i=0;i<tabs.length;i++)if(tabs[i]!=null){boolean active=i==playlistSort;tabs[i].setTextColor(active?BLUE:Color.WHITE);tabs[i].setBackgroundColor(Color.TRANSPARENT);tabs[i].setElevation(0);}
+        for(int i=0;i<tabs.length;i++)if(tabs[i]!=null){boolean active=i==playlistSort;tabs[i].setTextColor(active?ORANGE:WHITE);tabs[i].setBackgroundColor(Color.TRANSPARENT);tabs[i].setElevation(0);}
     }
     private void sortVisible() {
         Collections.sort(visible,(a,b)->{
@@ -368,13 +369,13 @@ public final class MainActivity extends Activity {
         public View getView(int p, View reuse, ViewGroup parent) {
             LinearLayout row = reuse instanceof LinearLayout ? (LinearLayout) reuse : trackRow();
             Track t = getItem(p);
-            boolean playing=library.indexOf(t)==currentIndex&&player!=null&&player.isPlaying();String pulse=(System.currentTimeMillis()/450)%2==0?"▶":"▸";TextView title=(TextView)row.getChildAt(0);title.setText(String.format(Locale.US,"%s%02d  %s",playing?pulse+" ":"",p+1,t.title));title.setTextColor(playing?BLUE:Color.WHITE);
+            boolean playing=library.indexOf(t)==currentIndex&&player!=null&&player.isPlaying();String pulse=(System.currentTimeMillis()/450)%2==0?"▶":"▸";TextView title=(TextView)row.getChildAt(0);title.setText(String.format(Locale.US,"%s%02d  %s",playing?pulse+" ":"",p+1,t.title));title.setTextColor(playing?ORANGE:WHITE);
             ((TextView)row.getChildAt(1)).setText(formatTime(t.duration));
             return row;
         }
         private LinearLayout trackRow() {
             LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(2),0,dp(5),0);r.setBackgroundColor(Color.TRANSPARENT);
-            TextView title=label("",11,Color.WHITE,false);title.setSingleLine(true);r.addView(title,new LinearLayout.LayoutParams(0,dp(27),1f));
+            TextView title=label("",11,WHITE,false);title.setSingleLine(true);r.addView(title,new LinearLayout.LayoutParams(0,dp(27),1f));
             TextView duration=label("",9,MUTED,false);duration.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);r.addView(duration,new LinearLayout.LayoutParams(dp(48),dp(27)));
             r.setLayoutParams(new ListView.LayoutParams(-1,dp(27)));
             return r;
@@ -489,8 +490,8 @@ public final class MainActivity extends Activity {
         CassetteView(Context c){super(c);Typeface loaded;Bitmap image=null;try{loaded=Typeface.createFromAsset(getAssets(),"fonts/allura.ttf");}catch(RuntimeException ignored){loaded=Typeface.create("cursive",Typeface.ITALIC);}try(InputStream in=getAssets().open("images/cassette_mechanism.png")){image=BitmapFactory.decodeStream(in);}catch(Exception ignored){}titleTypeface=loaded;mechanismImage=image;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription("Realistic audio cassette player");}
         void setTrack(String title,String artistName,String albumName){track=title==null?"Untitled":title;artist=artistName==null?"":artistName;album=albumName==null?"":albumName;setContentDescription("Cassette playing "+track+" by "+artist+" from "+album);invalidate();}
         @Override protected void onDraw(Canvas c){drawWhiteScratchCassette(c);}
-        private void drawWhiteScratchCassette(Canvas c){super.onDraw(c);c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight(),leftX=dp(174),rightX=dp(346),cy=dp(166),reelR=dp(30);RectF body=new RectF(dp(7),dp(5),w-dp(7),h-dp(5));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(245,243,235),Color.rgb(211,208,196),Shader.TileMode.CLAMP));p.setShadowLayer(dp(5),0,dp(2),0xaa000000);c.drawRoundRect(body,dp(12),dp(12),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.rgb(145,143,136));c.drawRoundRect(new RectF(dp(22),dp(19),w-dp(22),h-dp(39)),dp(10),dp(10),p);
-            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(titleTypeface);p.setTextSize(dp(30));p.setColor(Color.rgb(22,22,22));c.drawText(fitText(track,p,dp(230)),dp(286),dp(54),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));c.drawText(fitText(artist,p,dp(200)),dp(286),dp(74),p);
+        private void drawWhiteScratchCassette(Canvas c){super.onDraw(c);c.drawColor(BG);float w=getWidth(),h=getHeight(),leftX=dp(174),rightX=dp(346),cy=dp(166),reelR=dp(30);RectF body=new RectF(dp(7),dp(5),w-dp(7),h-dp(5));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(255,255,255),Color.rgb(224,224,224),Shader.TileMode.CLAMP));p.setShadowLayer(dp(5),0,dp(2),0x44000000);c.drawRoundRect(body,dp(12),dp(12),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(LINE);c.drawRoundRect(new RectF(dp(22),dp(19),w-dp(22),h-dp(39)),dp(10),dp(10),p);
+            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(titleTypeface);p.setTextSize(dp(30));p.setColor(BLUE);c.drawText(fitText(track,p,dp(230)),w/2f,dp(54),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(WHITE);c.drawText(fitText(artist,p,dp(200)),w/2f,dp(74),p);
             RectF mechanism=new RectF(w/2f-dp(185),cy-dp(60),w/2f+dp(185),cy+dp(60));p.setStyle(Paint.Style.FILL);if(mechanismImage!=null)c.drawBitmap(mechanismImage,null,mechanism,p);else{p.setColor(Color.rgb(20,20,20));c.drawRoundRect(mechanism,dp(5),dp(5),p);}
             float seekLeft=w/2f-dp(150),seekRight=w/2f+dp(150),seekY=dp(239),ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(125,122,116));c.drawLine(seekLeft,seekY,seekRight,seekY,p);p.setStrokeWidth(dp(4));p.setColor(ORANGE);c.drawLine(seekLeft,seekY,seekLeft+(seekRight-seekLeft)*ratio,seekY,p);p.setStyle(Paint.Style.FILL);c.drawCircle(seekLeft+(seekRight-seekLeft)*ratio,seekY,dp(4),p);p.setStrokeCap(Paint.Cap.BUTT);
             p.setTextAlign(Paint.Align.CENTER);
@@ -527,10 +528,10 @@ public final class MainActivity extends Activity {
 
     private final class ProEqBankView extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final float[] gains;private int active=-1;private float preamp;
-        ProEqBankView(Context c){super(c);if(equalizer==null)equalizer=MediaPlayer.Equalizer.create();int n=Math.min(10,MediaPlayer.Equalizer.getBandCount());gains=new float[n];for(int i=0;i<n;i++)gains[i]=equalizer.getAmp(i);preamp=equalizer.getPreAmp();setBackgroundColor(Color.BLACK);setContentDescription(activeCustom>=0?"Editable professional ten band equalizer":"Locked factory equalizer preset. Select a custom slot to edit.");}
+        ProEqBankView(Context c){super(c);if(equalizer==null)equalizer=MediaPlayer.Equalizer.create();int n=Math.min(10,MediaPlayer.Equalizer.getBandCount());gains=new float[n];for(int i=0;i<n;i++)gains[i]=equalizer.getAmp(i);preamp=equalizer.getPreAmp();setBackgroundColor(BG);setContentDescription(activeCustom>=0?"Editable professional ten band equalizer":"Locked factory equalizer preset. Select a custom slot to edit.");}
         @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),top=dp(35),bottom=h-dp(39),column=w/Math.max(1,gains.length);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);
             p.setColor(Color.rgb(45,45,50));p.setStrokeWidth(dp(1));float zero=(top+bottom)/2f;c.drawLine(0,zero,w,zero,p);p.setTextSize(dp(4));p.setColor(MUTED);p.setTextAlign(Paint.Align.LEFT);c.drawText("+12",0,top+dp(2),p);c.drawText("0",0,zero+dp(2),p);c.drawText("−12",0,bottom+dp(2),p);
-            for(int i=0;i<gains.length;i++){float x=column*(i+.5f),gain=Math.max(-12f,Math.min(12f,gains[i])),y=bottom-(gain+12f)/24f*(bottom-top);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(65,65,70));c.drawLine(x,top,x,bottom,p);for(int t=0;t<5;t++){float ty=top+(bottom-top)*t/4f;p.setStrokeWidth(dp(1));c.drawLine(x-dp(3),ty,x+dp(3),ty,p);}p.setStrokeWidth(dp(3));p.setColor(BLUE);c.drawLine(x,zero,x,y,p);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,dp(6),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.WHITE);c.drawCircle(x,y,dp(8),p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(6));p.setColor(Color.WHITE);c.drawText(String.format(Locale.US,"%+.1f",gain),x,dp(18),p);p.setTextSize(dp(5));p.setColor(MUTED);c.drawText(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(i)),x,h-dp(18),p);}
+            for(int i=0;i<gains.length;i++){float x=column*(i+.5f),gain=Math.max(-12f,Math.min(12f,gains[i])),y=bottom-(gain+12f)/24f*(bottom-top);p.setStrokeWidth(dp(2));p.setColor(LINE);c.drawLine(x,top,x,bottom,p);for(int t=0;t<5;t++){float ty=top+(bottom-top)*t/4f;p.setStrokeWidth(dp(1));c.drawLine(x-dp(3),ty,x+dp(3),ty,p);}p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(x,zero,x,y,p);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,dp(6),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(SURFACE);c.drawCircle(x,y,dp(8),p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(6));p.setColor(WHITE);c.drawText(String.format(Locale.US,"%+.1f",gain),x,dp(18),p);p.setTextSize(dp(5));p.setColor(MUTED);c.drawText(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(i)),x,h-dp(18),p);}
             p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(dp(5));p.setColor(MUTED);c.drawText(String.format(Locale.US,"PREAMP %+.1f dB",preamp),w-dp(2),h-dp(3),p);p.setTextAlign(Paint.Align.LEFT);
         }
         @Override public boolean onTouchEvent(MotionEvent e){if(activeCustom<0)return false;if(e.getAction()==MotionEvent.ACTION_DOWN){swipeBlocked=true;active=Math.max(0,Math.min(gains.length-1,(int)(e.getX()/(getWidth()/(float)gains.length))));setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_MOVE&&active>=0){setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){active=-1;return true;}return true;}
