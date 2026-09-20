@@ -2,6 +2,7 @@ package com.codex.carbonaudio;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.media.AudioManager;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
@@ -10,6 +11,8 @@ import android.content.ContentUris;
 import android.content.res.ColorStateList;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.BroadcastReceiver;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -100,6 +103,9 @@ public final class MainActivity extends Activity {
     private String playlistQuery = "";
     private Button songsTab, artistsTab, albumsTab;
     private boolean shuffle;
+    private boolean lockDisplay;
+    private boolean lockReceiverRegistered;
+    private final BroadcastReceiver lockReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String action=intent.getAction();if(Intent.ACTION_SCREEN_OFF.equals(action)){lockDisplay=true;if(host!=null)showPlayerScreen();}else if(Intent.ACTION_USER_PRESENT.equals(action)){lockDisplay=false;if(host!=null)showPlayerScreen();}}};
     private int playbackMode;
     private boolean htcBeatsActive;
     private MediaPlayer.Equalizer equalizer;
@@ -127,7 +133,9 @@ public final class MainActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        IntentFilter lockFilter=new IntentFilter();lockFilter.addAction(Intent.ACTION_SCREEN_OFF);lockFilter.addAction(Intent.ACTION_USER_PRESENT);registerReceiver(lockReceiver,lockFilter);lockReceiverRegistered=true;
         createPlayer();
         enableHtcBeats();
         buildInterface();
@@ -173,12 +181,13 @@ public final class MainActivity extends Activity {
         nowTitle=label(currentIndex>=0?library.get(currentIndex).title:"Select a track",10,Color.WHITE,true);nowTitle.setVisibility(View.INVISIBLE);deck.addView(nowTitle,frameAt(0,0,1,1));
         nowArtist=label(currentIndex>=0?library.get(currentIndex).artist:library.size()+" tracks ready",10,Color.WHITE,false);nowArtist.setVisibility(View.INVISIBLE);deck.addView(nowArtist,frameAt(0,0,1,1));
         waveform=null;time=label("",1,Color.TRANSPARENT,false);time.setVisibility(View.INVISIBLE);deck.addView(time,frameAt(0,0,1,1));progress=null;
-        deck.addView(new VerticalVolumeView(this),frameAt(44,80,44,154));
-        deck.addView(modeButton("ARTIST",1),frameAt(518,82,68,42));deck.addView(modeButton("ALBUM",2),frameAt(518,132,68,42));deck.addView(modeButton("SHUFFLE",3),frameAt(518,182,68,42));
+        View volumeControl=new VerticalVolumeView(this);volumeControl.setEnabled(!lockDisplay);volumeControl.setAlpha(lockDisplay?.38f:1f);deck.addView(volumeControl,frameAt(44,80,44,154));
+        View artistMode=modeButton("ARTIST",1),albumMode=modeButton("ALBUM",2),shuffleMode=modeButton("SHUFFLE",3);for(View mode:new View[]{artistMode,albumMode,shuffleMode}){mode.setEnabled(!lockDisplay);mode.setAlpha(lockDisplay?.38f:1f);}deck.addView(artistMode,frameAt(518,82,68,42));deck.addView(albumMode,frameAt(518,132,68,42));deck.addView(shuffleMode,frameAt(518,182,68,42));
         LinearLayout controls=row();controls.setGravity(Gravity.CENTER);controls.setBackgroundColor(Color.TRANSPARENT);controls.setPadding(dp(6),0,dp(6),0);
         ImageButton previous=iconButton(R.drawable.ic_material_skip_previous,v->previous(),false);previous.setColorFilter(Color.BLACK);controls.addView(previous,circleLp(48,4));
         play=iconButton(player!=null&&player.isPlaying()?R.drawable.ic_material_pause:R.drawable.ic_material_play,v->togglePlay(),true);play.setColorFilter(ORANGE);controls.addView(play,circleLp(60,6));
         ImageButton next=iconButton(R.drawable.ic_material_skip_next,v->next(),false);next.setColorFilter(Color.BLACK);controls.addView(next,circleLp(48,4));
+        for(View control:new View[]{previous,play,next}){control.setEnabled(!lockDisplay);control.setAlpha(lockDisplay?.32f:1f);}
         deck.addView(controls,frameAt(220,286,200,54));
         if(currentIndex>=0)extractWaveform(library.get(currentIndex));
         startWaveRefresh();
@@ -351,6 +360,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        KeyguardManager keyguard=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);boolean locked=keyguard!=null&&keyguard.isKeyguardLocked();if(lockDisplay!=locked){lockDisplay=locked;if(host!=null)showPlayerScreen();}
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN |
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
@@ -364,6 +374,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if(lockReceiverRegistered){unregisterReceiver(lockReceiver);lockReceiverRegistered=false;}
         if (player != null) player.release();
         if (libVLC != null) libVLC.release();
         super.onDestroy();
@@ -478,14 +489,14 @@ public final class MainActivity extends Activity {
     private final class VerticalVolumeView extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         VerticalVolumeView(Context c){super(c);setContentDescription("Vertical music volume control");}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,top=dp(8),bottom=getHeight()-dp(23);int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),value=audio.getStreamVolume(AudioManager.STREAM_MUSIC);float ratio=max==0?0:value/(float)max,y=bottom-(bottom-top)*ratio;p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(LINE);c.drawLine(x,top,x,bottom,p);p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(x,y,x,bottom,p);p.setStyle(Paint.Style.FILL);p.setColor(ORANGE);c.drawCircle(x,y,dp(6),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.WHITE);c.drawCircle(x,y,dp(8),p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(7));p.setTypeface(Typeface.DEFAULT_BOLD);p.setColor(WHITE);c.drawText("VOL",x,getHeight()-dp(4),p);p.setTextAlign(Paint.Align.LEFT);}
-        @Override public boolean onTouchEvent(MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE){swipeBlocked=true;float ratio=1f-Math.max(0f,Math.min(1f,(e.getY()-dp(8))/Math.max(1f,getHeight()-dp(31))));int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.round(ratio*max),0);invalidate();return true;}return e.getAction()==MotionEvent.ACTION_UP;}
+        @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,top=dp(8),bottom=getHeight()-dp(23);int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),value=audio.getStreamVolume(AudioManager.STREAM_MUSIC);float ratio=max==0?0:value/(float)max,y=bottom-(bottom-top)*ratio;int accent=lockDisplay?Color.rgb(145,145,145):ORANGE;p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(LINE);c.drawLine(x,top,x,bottom,p);p.setStrokeWidth(dp(3));p.setColor(accent);c.drawLine(x,y,x,bottom,p);p.setStyle(Paint.Style.FILL);p.setColor(accent);c.drawCircle(x,y,dp(6),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.WHITE);c.drawCircle(x,y,dp(8),p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(7));p.setTypeface(Typeface.DEFAULT_BOLD);p.setColor(lockDisplay?LINE:WHITE);c.drawText("VOL",x,getHeight()-dp(4),p);p.setTextAlign(Paint.Align.LEFT);}
+        @Override public boolean onTouchEvent(MotionEvent e){if(lockDisplay)return false;if(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE){swipeBlocked=true;float ratio=1f-Math.max(0f,Math.min(1f,(e.getY()-dp(8))/Math.max(1f,getHeight()-dp(31))));int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.round(ratio*max),0);invalidate();return true;}return e.getAction()==MotionEvent.ACTION_UP;}
     }
 
     private final class ModeButtonView extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final String label;private final int mode;
         ModeButtonView(Context c,String text,int value){super(c);label=text;mode=value;setContentDescription(text+" playback mode"+(playbackMode==mode?" active":""));setOnClickListener(v->selectPlaybackMode(mode));}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f;int color=playbackMode==mode?ORANGE:Color.rgb(35,35,35);p.setColor(color);p.setStrokeWidth(dp(2));p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
+        @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f;int color=lockDisplay?Color.rgb(145,145,145):(playbackMode==mode?ORANGE:Color.rgb(35,35,35));p.setColor(color);p.setStrokeWidth(dp(2));p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
             if(mode==1){c.drawCircle(x,dp(10),dp(5),p);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(x-dp(9),dp(17),x+dp(9),dp(26)),dp(4),dp(4),p);}
             else if(mode==2){p.setStyle(Paint.Style.FILL);c.drawCircle(x,dp(13),dp(10),p);p.setColor(Color.rgb(235,232,221));c.drawCircle(x,dp(13),dp(3),p);p.setColor(color);c.drawCircle(x+dp(5),dp(9),dp(2),p);}
             else{p.setStyle(Paint.Style.STROKE);c.drawLine(x-dp(11),dp(8),x-dp(5),dp(8),p);c.drawLine(x-dp(5),dp(8),x+dp(7),dp(20),p);c.drawLine(x+dp(7),dp(20),x+dp(11),dp(20),p);c.drawLine(x-dp(11),dp(20),x-dp(5),dp(20),p);c.drawLine(x-dp(5),dp(20),x+dp(7),dp(8),p);c.drawLine(x+dp(7),dp(8),x+dp(11),dp(8),p);p.setStyle(Paint.Style.FILL);android.graphics.Path a=new android.graphics.Path();a.moveTo(x+dp(11),dp(8));a.lineTo(x+dp(7),dp(5));a.lineTo(x+dp(7),dp(11));a.close();c.drawPath(a,p);a.reset();a.moveTo(x+dp(11),dp(20));a.lineTo(x+dp(7),dp(17));a.lineTo(x+dp(7),dp(23));a.close();c.drawPath(a,p);}
@@ -499,7 +510,7 @@ public final class MainActivity extends Activity {
         @Override protected void onDraw(Canvas c){drawWhiteScratchCassette(c);}
         private void drawWhiteScratchCassette(Canvas c){c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight();p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);if(cassetteCanvas!=null)c.drawBitmap(cassetteCanvas,null,new RectF(0,0,w,h),p);else c.drawColor(BG);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(titleTypeface);p.setTextSize(dp(28));p.setColor(BLUE);c.drawText(fitText(track,p,dp(330)),w/2f,dp(63),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(Color.rgb(35,35,35));c.drawText(fitText(artist,p,dp(260)),w/2f,dp(82),p);
-            float seekLeft=w/2f-dp(150),seekRight=w/2f+dp(150),seekY=dp(245),ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(125,125,125));c.drawLine(seekLeft,seekY,seekRight,seekY,p);float seekX=seekLeft+(seekRight-seekLeft)*ratio;p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(seekLeft,seekY,seekX,seekY,p);p.setStyle(Paint.Style.FILL);c.drawCircle(seekX,seekY,dp(5),p);p.setStrokeCap(Paint.Cap.BUTT);
+            float seekLeft=w/2f-dp(150),seekRight=w/2f+dp(150),seekY=dp(245),ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(125,125,125));c.drawLine(seekLeft,seekY,seekRight,seekY,p);float seekX=seekLeft+(seekRight-seekLeft)*ratio;p.setStrokeWidth(dp(3));p.setColor(lockDisplay?Color.rgb(145,145,145):ORANGE);c.drawLine(seekLeft,seekY,seekX,seekY,p);p.setStyle(Paint.Style.FILL);c.drawCircle(seekX,seekY,dp(5),p);p.setStrokeCap(Paint.Cap.BUTT);
         }
         private void drawAmoledCassette(Canvas c){c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight(),leftX=dp(175),discX=dp(430),cy=dp(165),leftR=dp(31),discR=Math.min(dp(112),h*.315f);p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(dp(22));p.setColor(Color.WHITE);c.drawText(fitText(track,p,dp(235)),dp(245),dp(51),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(Color.rgb(165,165,170));c.drawText(fitText(artist,p,dp(220)),dp(245),dp(71),p);
@@ -509,7 +520,7 @@ public final class MainActivity extends Activity {
             android.graphics.Path base=new android.graphics.Path();base.moveTo(dp(155),h-dp(62));base.lineTo(dp(485),h-dp(62));base.lineTo(dp(510),h);base.lineTo(dp(130),h);base.close();p.setColor(Color.rgb(14,14,16));p.setShadowLayer(dp(5),0,-dp(2),0xaa000000);c.drawPath(base,p);p.clearShadowLayer();p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(16));p.setColor(Color.WHITE);c.drawText("MIXTape",w/2f,h-dp(29),p);p.setTextSize(dp(6));p.setLetterSpacing(.35f);p.setColor(BLUE);c.drawText("LAUNCHER",w/2f,h-dp(14),p);p.setLetterSpacing(0);p.setTextAlign(Paint.Align.LEFT);
         }
         private void drawReel(Canvas c,float x,float y,float r,float angle){p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(18,18,19));p.setShadowLayer(dp(3),0,dp(2),0x88000000);c.drawCircle(x,y,r+dp(7),p);p.clearShadowLayer();p.setShader(new RadialGradient(x-dp(5),y-dp(5),r+dp(2),Color.rgb(225,223,214),Color.rgb(55,55,56),Shader.TileMode.CLAMP));c.drawCircle(x,y,r+dp(2),p);p.setShader(null);p.setColor(Color.rgb(10,10,11));c.drawCircle(x,y,r*.67f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.SQUARE);p.setStrokeWidth(dp(5));p.setColor(Color.rgb(226,224,215));for(int i=0;i<10;i++){double q=Math.toRadians(i*36+angle);c.drawLine(x+(float)Math.cos(q)*r*.43f,y+(float)Math.sin(q)*r*.43f,x+(float)Math.cos(q)*r*.73f,y+(float)Math.sin(q)*r*.73f,p);}p.setStrokeCap(Paint.Cap.BUTT);p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(x,y,dp(8),Color.rgb(80,80,82),Color.rgb(5,5,6),Shader.TileMode.CLAMP));c.drawCircle(x,y,dp(8),p);p.setShader(null);}
-        @Override public boolean onTouchEvent(MotionEvent e){float seekLeft=getWidth()/2f-dp(150),seekRight=getWidth()/2f+dp(150),seekY=dp(245);if(e.getAction()==MotionEvent.ACTION_DOWN&&Math.abs(e.getY()-seekY)<=dp(18)&&e.getX()>=seekLeft-dp(10)&&e.getX()<=seekRight+dp(10)){seeking=true;swipeBlocked=true;}if(seeking&&(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP)){if(player!=null&&player.getLength()>0)player.setPosition(Math.max(0f,Math.min(1f,(e.getX()-seekLeft)/(seekRight-seekLeft))));invalidate();if(e.getAction()==MotionEvent.ACTION_UP)seeking=false;return true;}if(e.getAction()==MotionEvent.ACTION_CANCEL)seeking=false;return true;}
+        @Override public boolean onTouchEvent(MotionEvent e){if(lockDisplay)return false;float seekLeft=getWidth()/2f-dp(150),seekRight=getWidth()/2f+dp(150),seekY=dp(245);if(e.getAction()==MotionEvent.ACTION_DOWN&&Math.abs(e.getY()-seekY)<=dp(18)&&e.getX()>=seekLeft-dp(10)&&e.getX()<=seekRight+dp(10)){seeking=true;swipeBlocked=true;}if(seeking&&(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP)){if(player!=null&&player.getLength()>0)player.setPosition(Math.max(0f,Math.min(1f,(e.getX()-seekLeft)/(seekRight-seekLeft))));invalidate();if(e.getAction()==MotionEvent.ACTION_UP)seeking=false;return true;}if(e.getAction()==MotionEvent.ACTION_CANCEL)seeking=false;return true;}
         private void drawIvoryCassette(Canvas c){
             float outerW=getWidth(),outerH=getHeight(),h=outerH-dp(8),w=Math.min(outerW-dp(12),h*1.58f),x0=(outerW-w)/2f;c.drawColor(BG);c.save();c.translate(x0,dp(4));float s=Math.min(w,h);
             RectF body=new RectF(dp(3),dp(3),w-dp(3),h-dp(3));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(244,242,229),Color.rgb(211,209,196),Shader.TileMode.CLAMP));p.setShadowLayer(dp(6),0,dp(3),0x99000000);c.drawRoundRect(body,dp(8),dp(8),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(35,35,34));c.drawRoundRect(body,dp(8),dp(8),p);
