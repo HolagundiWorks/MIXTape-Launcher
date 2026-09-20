@@ -29,7 +29,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.content.pm.PackageManager;
 import android.provider.MediaStore;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -170,7 +169,6 @@ public final class MainActivity extends Activity {
         FrameLayout deck=new FrameLayout(this);deck.setBackgroundColor(BG);host.addView(deck,new LinearLayout.LayoutParams(-1,-1));
         cassette=new CassetteView(this);if(currentIndex>=0)cassette.setTrack(library.get(currentIndex).title,library.get(currentIndex).artist,library.get(currentIndex).album);deck.addView(cassette,new FrameLayout.LayoutParams(-1,-1));
         status=label("",10,Color.WHITE,true);status.setVisibility(View.INVISIBLE);deck.addView(status,frameAt(0,0,1,1));
-        ImageButton bluetooth=iconButton(R.drawable.ic_material_bluetooth,v->startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),false);bluetooth.setColorFilter(Color.BLACK);deck.addView(bluetooth,frameAt(530,24,40,40));
         count=label(library.size()+" TRACKS",9,Color.WHITE,true);count.setVisibility(View.INVISIBLE);deck.addView(count,frameAt(0,0,1,1));
         nowTitle=label(currentIndex>=0?library.get(currentIndex).title:"Select a track",10,Color.WHITE,true);nowTitle.setVisibility(View.INVISIBLE);deck.addView(nowTitle,frameAt(0,0,1,1));
         nowArtist=label(currentIndex>=0?library.get(currentIndex).artist:library.size()+" tracks ready",10,Color.WHITE,false);nowArtist.setVisibility(View.INVISIBLE);deck.addView(nowArtist,frameAt(0,0,1,1));
@@ -502,7 +500,6 @@ public final class MainActivity extends Activity {
         private void drawWhiteScratchCassette(Canvas c){c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight();p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);if(cassetteCanvas!=null)c.drawBitmap(cassetteCanvas,null,new RectF(0,0,w,h),p);else c.drawColor(BG);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(titleTypeface);p.setTextSize(dp(28));p.setColor(BLUE);c.drawText(fitText(track,p,dp(330)),w/2f,dp(63),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(Color.rgb(35,35,35));c.drawText(fitText(artist,p,dp(260)),w/2f,dp(82),p);
             float seekLeft=w/2f-dp(150),seekRight=w/2f+dp(150),seekY=dp(245),ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(125,125,125));c.drawLine(seekLeft,seekY,seekRight,seekY,p);float seekX=seekLeft+(seekRight-seekLeft)*ratio;p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(seekLeft,seekY,seekX,seekY,p);p.setStyle(Paint.Style.FILL);c.drawCircle(seekX,seekY,dp(5),p);p.setStrokeCap(Paint.Cap.BUTT);
-            p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(10));p.setColor(ORANGE);c.drawText("MIX",w/2f,h-dp(25),p);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.DEFAULT);p.setColor(Color.rgb(28,28,28));c.drawText("Tape Launcher",w/2f,h-dp(25),p);
         }
         private void drawAmoledCassette(Canvas c){c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight(),leftX=dp(175),discX=dp(430),cy=dp(165),leftR=dp(31),discR=Math.min(dp(112),h*.315f);p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(dp(22));p.setColor(Color.WHITE);c.drawText(fitText(track,p,dp(235)),dp(245),dp(51),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(Color.rgb(165,165,170));c.drawText(fitText(artist,p,dp(220)),dp(245),dp(71),p);
