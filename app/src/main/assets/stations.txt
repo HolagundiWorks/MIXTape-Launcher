@@ -1,0 +1,163 @@
+# Stations, one per line: group | name | place | what it sends | colour and font of its title card | stream address (HTTPS only)
+# "songs": the stream names the artist and song; "songs title first" if it puts the song before the artist. "programme": it names a programme or nothing at all.
+# Colours are close to those of the station where known, otherwise chosen to fit; "clear" is a transparent cassette. Fonts are those of assets/fonts.
+# Check them with: python tools/check-stations.py
+International | BBC World Service | UK | programme | #BB1919 anton | https://stream.live.vc.bbcmedia.co.uk/bbc_world_service
+International | Radio Paradise Main Mix | USA | songs | #1E5AA8 allison | https://stream.radioparadise.com/mp3-128
+International | Radio Paradise Mellow Mix | USA | songs | #3B8686 allura | https://stream.radioparadise.com/mellow-128
+International | Radio Paradise Global Mix | USA | songs | #C8662B righteous | https://stream.radioparadise.com/global-128
+International | SomaFM Groove Salad | USA | songs | #6FA83C righteous | https://ice6.somafm.com/groovesalad-128-mp3
+International | SomaFM Secret Agent | USA | songs | clear #C0392B bebasneue | https://ice6.somafm.com/secretagent-128-mp3
+International | SomaFM Underground 80s | USA | songs | clear #E83E9C monoton | https://ice6.somafm.com/u80s-128-mp3
+International | KEXP Seattle | USA | songs | #FBAE17 caveatbrush | https://kexp.streamguys1.com/kexp160.aac
+International | YourClassical Relax | USA | songs | #5B3F8C abrilfatface | https://relax.stream.publicradio.org/relax.mp3
+International | NPR | USA | programme | #237BBD courierprime | https://npr-ice.streamguys1.com/live.mp3
+International | FM4 | Austria | songs | #FFCC00 bungee | https://orf-live.ors-shoutcast.at/fm4-q2a
+International | Funky Radio | Italy | songs | #F07F13 pacifico | https://funkyradio.streamingmedia.it/audio.aac
+International | NHK World Radio Japan | Japan | programme | #0B5FA5 bebasneue | https://nhkworld-radio.nhkworld.jp/hls/live/nhkworld-radio-media2/index.m3u8
+Hindi | Vividh Bharati | India | programme | #E4572E pacifico | https://radio.wavespb.com/live/146ed6ec6dea5a24/146ed6ec6dea5a24.m3u8
+Hindi | Akashvani FM Gold Delhi | India | programme | #D4A017 abrilfatface | https://d3r9rhourdc02u.cloudfront.net/assets/radio/airdelhi03/air003_Auto.m3u8
+Hindi | Akashvani FM Rainbow Delhi | India | programme | clear #7A4FBF righteous | https://d3r9rhourdc02u.cloudfront.net/assets/radio/airdelhi02/air002_Auto.m3u8
+Hindi | Akashvani News 24x7 | India | programme | #C62828 anton | https://d3r9rhourdc02u.cloudfront.net/assets/radio/airdelhi01/air001_Auto.m3u8
+Hindi | Mirchi Bay Area | USA | songs | #E3001B caveatbrush | https://playerservices.streamtheworld.com/api/livestream-redirect/SFO_HIN_PSTAAC.aac
+Hindi | Mirchi New Jersey | USA | songs | clear #E3001B bungee | https://playerservices.streamtheworld.com/api/livestream-redirect/NJS_HIN_ESTAAC.aac
+Hindi | 1.FM Bombay Beats | Switzerland | songs | #0099D8 audiowide | https://strmreg.1.fm/bombaybeats_mobile_mp3
+Hindi | Radio Udaan | India | songs | #1B8F6A allura | https://stream.radioudaan.com/listen/radio_udaan/radio.mp3
+Hindi | DesiZone Radio | India | songs | #F2711C allison | https://www.desizoneradio.com/relay1
+Hindi | DesiZone Hits 2000s | India | songs | clear #F2711C bebasneue | https://www.desizoneradio.com/relay2
+Hindi | Radio Navtarang | Fiji | songs | #B0257A pacifico | https://stream.rcs.revma.com/5f56gd8a303vv
+Hindi | Tune India Radio | Australia | songs | #138808 righteous | https://s2.radio.co/se5e166e2f/listen
+Spanish | LOS40 | Spain | songs | #E30613 anton | https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40.mp3
+Spanish | LOS40 Classic | Spain | songs | clear #E30613 righteous | https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_CLASSIC.mp3
+Spanish | Cadena Dial | Spain | songs | #1C75BC pacifico | https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3
+Spanish | Cadena SER | Spain | programme | #00509D bebasneue | https://playerservices.streamtheworld.com/api/livestream-redirect/CADENASER.mp3
+Spanish | RNE Radio Nacional | Spain | programme | #D9261C courierprime | https://rtvelivestream.rtve.es/rtvesec/rne/rne_r1_main.m3u8
+Spanish | RNE Radio Clásica | Spain | programme | #8C6D3F abrilfatface | https://rtvelivestream.rtve.es/rtvesec/rne/rne_r2_main.m3u8
+Spanish | RNE Radio 3 | Spain | programme | clear #F5C400 caveatbrush | https://rtvelivestream.rtve.es/rtvesec/rne/rne_r3_main.m3u8
+Spanish | Radioacktiva | Colombia | songs | clear #FFD100 bungee | https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_ACTIVAAAC.aac
+Spanish | Olímpica Stereo Medellín | Colombia | songs | #F9B000 bebasneue | https://playerservices.streamtheworld.com/api/livestream-redirect/OLP_MEDELLINAAC.aac
+Spanish | Mix 89.9 Medellín | Colombia | songs | #7B2D8B audiowide | https://playerservices.streamtheworld.com/api/livestream-redirect/MIX_MEDELLINAAC.aac
+Spanish | Universal 88.1 | Mexico | songs | #1D4F91 anton | https://playerservices.streamtheworld.com/api/livestream-redirect/XERED_AMAAC.aac
+Spanish | El Fonógrafo | Mexico | songs | #8B5A2B allura | https://playerservices.streamtheworld.com/api/livestream-redirect/XEJP_AM_SC
+Spanish | Radio Panamericana | Peru | songs | #D71920 righteous | https://mdstrm.com/audio/6598b62dded1380470f4e539/icecast.audio
+Spanish | Radio Bío-Bío | Chile | programme | #0054A6 courierprime | https://unlimited3-cl.dps.live/biobiosantiago/aac/icecast.audio
+French | FIP | France | programme | #E2007A allison | https://icecast.radiofrance.fr/fip-midfi.mp3
+French | FIP Jazz | France | programme | clear #E2007A allura | https://icecast.radiofrance.fr/fipjazz-midfi.mp3
+French | France Inter | France | programme | #E20134 bebasneue | https://icecast.radiofrance.fr/franceinter-midfi.mp3
+French | franceinfo | France | programme | #FFC800 anton | https://icecast.radiofrance.fr/franceinfo-midfi.mp3
+French | France Musique | France | programme | #A90042 abrilfatface | https://icecast.radiofrance.fr/francemusique-midfi.mp3
+French | RFI Monde | France | programme | #E2001A courierprime | https://rfimonde64k.ice.infomaniak.ch/rfimonde-64.mp3
+French | Radio Nova | France | programme | clear #F0E500 audiowide | https://novazz.ice.infomaniak.ch/novazz-128.mp3
+French | Chante France | France | songs | #0072BC pacifico | https://chantefrance.ice.infomaniak.ch/chantefrance-128.mp3
+French | RFM Pop-Rock | France | songs | #E3001B caveatbrush | https://stream.rfm.fr/rfm-wr10.aac
+French | Jazz Radio Blues | France | songs title first | #1B3F8B righteous | https://jazzblues.ice.infomaniak.ch/jazzblues-high.mp3
+French | Generations Rap FR Gold | France | songs title first | #F28C00 bungee | https://gene-wr06.ice.infomaniak.ch/gene-wr06.mp3
+French | Skyrock | France | songs | #D50032 caveatbrush | https://icecast.skyrock.net/s/natio_mp3_128k
+French | Eurodance 90 | France | songs | clear #00B7EB monoton | https://stream-eurodance90.fr/radio/8000/128.mp3
+French | Sud Radio | France | programme | #C8102E bebasneue | https://ice.creacast.com/sudradio_aac
+Korean | CBS Music FM 93.9 | Korea | programme | #5B4B9B allura | https://m-aac.cbs.co.kr/cbs939/_definst_/cbs939.stream/playlist.m3u8
+Korean | CBS FM 98.1 | Korea | programme | #0067AC bebasneue | https://m-aac.cbs.co.kr/mweb_cbs981/_definst_/cbs981.stream/playlist.m3u8
+Korean | CBS JOY4U | Korea | programme | #F39800 pacifico | https://m-aac.cbs.co.kr/mweb_cbscmc/_definst_/cbscmc.stream/playlist.m3u8
+Korean | YTN Radio | Korea | programme | #00539B anton | https://radiolive.ytn.co.kr/radio/_definst_/20211118_fmlive/playlist.m3u8
+Korean | OBS Radio | Korea | programme | #F58220 courierprime | https://vod3.obs.co.kr:444/live/obsstream1/radio.stream/playlist.m3u8
+Korean | iFM 90.7 Gyeongin | Korea | programme | #00A0E9 righteous | https://stream.ifm.kr/live/aod1/playlist.m3u8
+Korean | Gugak FM | Korea | programme | #B5322A abrilfatface | https://mgugaklive.nowcdn.co.kr/gugakradio/gugakradio.stream/playlist.m3u8
+Korean | Friends FM (Gukbang FM) | Korea | programme | #4B7F3A caveatbrush | https://mediaworks.dema.mil.kr/live_edge/audio.sdp/playlist.m3u8
+Korean | Big B Radio K-Pop | Korea | songs | clear #FF4F9A bungee | https://antares.dribbcast.com/proxy/kpop?mp=/s
+Korean | LISTEN.moe K-Pop | Korea | songs | #FF015B audiowide | https://listen.moe/kpop/fallback
+Korean | Only Hits K-Pop | USA | songs | #7D3CFF bebasneue | https://kpop.onlyhit.us/play
+Korean | HIT FM K-Pop Hits | Moldova | songs | #E6007E monoton | https://radio3.dixi.md/listen/kpop_hits/kpop_hits.aac
+Korean | 4U K-Pop | France | songs | clear #8E5BD9 pacifico | https://live.4uradios.com/4ukpop.mp3
+Korean | Juka K-Pop | Germany | songs | #F06CA8 caveatbrush | https://juka-kpop.stream.laut.fm/juka-kpop
+Korean | Atlanta Radio Korea | USA | programme | #005EB8 righteous | https://s2.radio.co/s481a3f747/listen
+Kannada | Vividh Bharati Kannada | India | programme | #E4572E pacifico | https://airhlspush.pc.cdn.bitgravity.com/httppush/hlspbaudio026/hlspbaudio02664kbps.m3u8
+Kannada | FM Rainbow Kannada Kaamanabillu | India | programme | clear #3FA34D righteous | https://airhlspush.pc.cdn.bitgravity.com/httppush/hlspbaudio027/hlspbaudio02764kbps.m3u8
+Kannada | Akashvani Karnataka | India | programme | #F4C430 bebasneue | https://airhlspush.pc.cdn.bitgravity.com/httppush/hlspbaudio030/hlspbaudio03064kbps.m3u8
+Kannada | Amruthavarshini | India | programme | #1F7A8C abrilfatface | https://airhlspush.pc.cdn.bitgravity.com/httppush/hlspbaudio028/hlspbaudio02864kbps.m3u8
+Kannada | Akashvani Mysuru | India | programme | #C9971C allura | https://radio.wavespb.com/live/9d18e57ddfb1d4b4/9d18e57ddfb1d4b4.m3u8
+Kannada | Akashvani Hosapete | India | programme | #A5562B caveatbrush | https://radio.wavespb.com/live/113d144f4ecf1dd5/113d144f4ecf1dd5.m3u8
+Kannada | Akashvani Dharwad | India | programme | #7A3E9D allison | https://radio.wavespb.com/live/449dcf0b33491e65/449dcf0b33491e65.m3u8
+Kannada | Akashvani Mangaluru | India | programme | clear #1B8EC2 audiowide | https://radio.wavespb.com/live/3c522579906d4dcb/3c522579906d4dcb.m3u8
+Kannada | Akashvani Hassan | India | programme | #2E7D32 courierprime | https://radio.wavespb.com/live/9b1044084099f01c/9b1044084099f01c.m3u8
+Kannada | Akashvani Vijayapura | India | programme | #C0392B anton | https://radio.wavespb.com/live/8a8894314ac7be31/8a8894314ac7be31.m3u8
+Kannada | Akashvani Chitradurga | India | programme | #8D6E63 bungee | https://radio.wavespb.com/live/c0b739e6443d99be/c0b739e6443d99be.m3u8
+Kannada | Akashvani Bhadravathi | India | programme | #455A64 bebasneue | https://radio.wavespb.com/live/ad5b1f0e1fd2e000/ad5b1f0e1fd2e000.m3u8
+Kannada | Akashvani Karwar | India | programme | clear #00A7A0 pacifico | https://radio.wavespb.com/live/723ab703b250900f/723ab703b250900f.m3u8
+Kannada | Akashvani Madikeri | India | programme | #4E8B3A allura | https://radio.wavespb.com/live/5f58506ab7d090ec/5f58506ab7d090ec.m3u8
+Kannada | Janadhwani | India | programme | #EF6C00 righteous | https://d3n2o48cmfppr2.cloudfront.net/svymradio.m3u8
+Kannada | Namm Radio India | India | programme | #D32F2F caveatbrush | https://stream.zeno.fm/6quh1pfnt1duv
+Telugu | Vividh Bharati Hyderabad | India | programme | #D9572B pacifico | https://radio.wavespb.com/live/89969ad91f106dde/89969ad91f106dde.m3u8
+Telugu | London Telugu Radio | UK | songs title first | #1F4E9E righteous | https://c8.radioboss.fm/stream/33
+Telugu | Melody Radio Telugu | Online | songs | clear #8E3B8C allison | https://a1.asurahosting.com:9580/radio.mp3
+Telugu | FM Rainbow Hyderabad | India | programme | #7B4FC0 audiowide | https://radio.wavespb.com/live/3a02c5c035815bb9/3a02c5c035815bb9.m3u8
+Telugu | AP 9 FM | India | programme | #E53935 bungee | https://stream.ap9fm.in/radio/8000/radio.mp3
+Telugu | Vividh Bharati Vijayawada | India | programme | #C98A1B allura | https://radio.wavespb.com/live/0beac8e921bbfdbb/0beac8e921bbfdbb.m3u8
+Telugu | FM Rainbow Vijayawada | India | programme | clear #1B8EC2 caveatbrush | https://radio.wavespb.com/live/bad174fd7eac38d0/bad174fd7eac38d0.m3u8
+Telugu | FM Rainbow Visakhapatnam | India | programme | #00838F bebasneue | https://radio.wavespb.com/live/147314c8aedf4389/147314c8aedf4389.m3u8
+Telugu | Akashvani Hyderabad | India | programme | #F4C430 abrilfatface | https://radio.wavespb.com/live/1c701f7b70df2568/1c701f7b70df2568.m3u8
+Telugu | Akashvani Vijayawada | India | programme | #2E7D32 anton | https://radio.wavespb.com/live/2d38e3dcb8d4e0a4/2d38e3dcb8d4e0a4.m3u8
+Telugu | Akashvani Visakhapatnam | India | programme | #1565C0 courierprime | https://radio.wavespb.com/live/8362d532bd498fd0/8362d532bd498fd0.m3u8
+Telugu | Akashvani Tirupati | India | programme | #A5562B righteous | https://radio.wavespb.com/live/1119aa26b4e9f653/1119aa26b4e9f653.m3u8
+Telugu | Akashvani Warangal | India | programme | clear #C0392B caveatbrush | https://radio.wavespb.com/live/deae7120a205bfff/deae7120a205bfff.m3u8
+Telugu | Akashvani Kurnool | India | programme | #455A64 bebasneue | https://radio.wavespb.com/live/57d77b93b7580e24/57d77b93b7580e24.m3u8
+Telugu | SVBC TTD Radio | India | programme | #EF6C00 abrilfatface | https://radio.mslivecdn.com:6278/stream
+Trance | 1.FM Amsterdam Trance | Switzerland | songs | #0099D8 audiowide | https://strmreg.1.fm/atr_mobile_mp3
+Trance | SomaFM The Trip | USA | songs | clear #7E57C2 monoton | https://ice6.somafm.com/thetrip-128-mp3
+Trance | sunshine live Trance | Germany | songs | #F9B000 righteous | https://stream.sunshine-live.de/trance/mp3-192/
+Trance | sunshine live Vocal Trance | Germany | songs | clear #F9B000 allison | https://sunsl.streamabc.net/sunsl-vocaltrance-mp3-192-5826863
+Trance | 90s90s Trance | Germany | songs | #E5007D bungee | https://regiocast.streamabc.net/regc-90s90strance-mp3-192-2383645
+Trance | TranceBase.FM | Germany | songs | #1565C0 bebasneue | https://listen.trancebase.fm/tunein-mp3-pls
+Trance | Record Trancemission | Russia | songs | #D32F2F audiowide | https://radiorecord.hostingradio.ru/tm96.aacp
+Trance | DFM Vocal Trance | Russia | programme | clear #00ACC1 anton | https://dfm-trance.hostingradio.ru/trance96.aacp
+Trance | RaveTrax Trance Anthems | USA | songs | #43A047 caveatbrush | https://stream.ravetrax.com/trance
+Trance | Joint Radio Beat | Israel | songs | #8E24AA pacifico | https://jointil.com/stream-beat
+Hip-Hop | HOT 97 | USA | songs | #E30613 anton | https://playerservices.streamtheworld.com/api/livestream-redirect/WQHTFMAAC.aac
+Hip-Hop | Power 106 | USA | programme | clear #E53935 bungee | https://playerservices.streamtheworld.com/api/livestream-redirect/KPWRAAC.aac
+Hip-Hop | 181.FM Old School | USA | songs | #F07F13 righteous | https://listen.181fm.com/181-oldschool_128k.mp3
+Hip-Hop | 181.FM The Box | USA | songs | clear #1E88E5 bebasneue | https://listen.181fm.com/181-thebox_128k.mp3
+Hip-Hop | TRAP.radio | USA | songs | #6A1B9A audiowide | https://trapradio.streamingmedia.it/play
+Hip-Hop | 1.FM Jamz | Switzerland | songs | #0099D8 caveatbrush | https://strmreg.1.fm/jamz_mobile_mp3
+Hip-Hop | Capital XTRA | UK | songs | #00B2A9 anton | https://media-ssl.musicradio.com/CapitalXTRANationalMP3
+Hip-Hop | BBC Radio 1Xtra | UK | programme | #C2185B bebasneue | https://a.files.bbci.co.uk/ms6/live/3441A116-B12E-4D2F-ACA8-C1984642FA4B/audio/simulcast/hls/nonuk/audio_syndication_low_sbr_v1/cf/bbc_1xtra.m3u8
+Hip-Hop | Générations | France | programme | clear #F5C400 bungee | https://generationfm.ice.infomaniak.ch/generationfm-high.mp3
+Hip-Hop | bigFM Deutschrap | Germany | songs | #2E7D32 anton | https://streams.bigfm.de/bigfm-deutschrap-128-mp3
+Classic Rock | Radio X Classic Rock | UK | songs | #C62828 bebasneue | https://media-ice.musicradio.com/RadioXClassicRockMP3
+Classic Rock | RADIO BOB! Classic Rock | Germany | songs | #E2001A anton | https://streams.radiobob.de/bob-classicrock/mp3-192/
+Classic Rock | Rock Antenne | Germany | songs | clear #F57C00 bungee | https://stream.rockantenne.de/rockantenne/stream/mp3
+Classic Rock | Rock Antenne Classic Perlen | Germany | songs | #B8860B abrilfatface | https://stream.rockantenne.de/classic-perlen/stream/mp3
+Classic Rock | 181.FM The Eagle | USA | songs | #1D4F91 righteous | https://listen.181fm.com/181-eagle_128k.mp3
+Classic Rock | 1.FM Classic Rock | Switzerland | songs | clear #0099D8 caveatbrush | https://strmreg.1.fm/crock_mobile_mp3
+Classic Rock | Megarock Radio | USA | songs | #5D4037 bebasneue | https://stream3.megarockradio.net:80/
+Classic Rock | Kiss FM 92.5 | Brazil | programme | clear #E53935 pacifico | https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_KISSFM_ADP.aac
+Classic Rock | Radio ROKS | Ukraine | programme | #F9A825 anton | https://online.radioroks.ua/RadioROKS_HD
+Classic Rock | FIP Rock | France | programme | #E2007A monoton | https://icecast.radiofrance.fr/fiprock-hifi.aac
+Metal | SomaFM Metal Detector | USA | songs | clear #B71C1C anton | https://ice6.somafm.com/metal-128-mp3
+Metal | Rock Antenne Heavy Metal | Germany | songs | #F57C00 bebasneue | https://stream.rockantenne.de/heavy-metal/stream/mp3
+Metal | RADIO BOB! Nu Metal | Germany | songs | #E2001A bungee | https://streams.radiobob.de/numetal/mp3-192/
+Metal | Metalcore | Germany | songs | #455A64 audiowide | https://metalcore.stream.laut.fm/metalcore
+Metal | FIP Metal | France | programme | clear #E2007A anton | https://icecast.radiofrance.fr/fipmetal-hifi.aac
+Metal | 181.FM Hair Band | USA | songs | #AD1457 righteous | https://listen.181fm.com/181-hairband_128k.mp3
+Metal | Prog Rock and Metal | USA | songs | #283593 courierprime | https://centova.radioservers.biz/proxy/progrock/stream
+Metal | 100 Greatest Heavy Metal | Canada | songs | clear #9E9E9E bebasneue | https://cast1.torontocast.com:4660/stream
+Metal | Metal Zone Radio | Brazil | songs | #1B5E20 caveatbrush | https://srv8.ipstm.net:32224/stream
+Metal | Dark Symphony Radio | UK | songs | #4A148C abrilfatface | https://streaming.live365.com/a02267
+Classical | Classic FM | UK | songs | #C8102E abrilfatface | https://media-ssl.musicradio.com/ClassicFMMP3
+Classical | Radio Classique | France | songs | #1A237E allura | https://radioclassique.ice.infomaniak.ch/radioclassique-high.mp3
+Classical | Klassik Radio | Germany | songs | clear #C9A227 abrilfatface | https://live.streams.klassikradio.de/klassikradio-deutschland/stream/mp3
+Classical | BR-Klassik | Germany | songs | #00796B courierprime | https://dispatcher.rndfnk.com/br/brklassik/live/mp3/high
+Classical | Radio Swiss Classic | Switzerland | songs | #A6192E allison | https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128
+Classical | 1.FM Otto's Baroque | Switzerland | songs | #8C6D3F allura | https://strmreg.1.fm/baroque_mobile_mp3
+Classical | NPO Klassiek | Netherlands | songs | clear #E4572E righteous | https://icecast.omroep.nl/radio4-bb-mp3
+Classical | WQXR | USA | songs | #1E5AA8 bebasneue | https://stream.wqxr.org/wqxr-web
+Classical | Classical KING | USA | songs title first | #5B3F8C abrilfatface | https://classicalking.streamguys1.com/king-fm-aac-128k
+Classical | WCRB Boston | USA | programme | clear #2E7D32 allison | https://wgbh-live.streamguys1.com/classical-hi
+Jazz | Jazz24 | USA | songs | #0B5FA5 righteous | https://knkx-live-a.edge.audiocdn.com/6285_128k
+Jazz | KJazz 88.1 | USA | songs | clear #1E88E5 pacifico | https://streaming.live365.com/a49833
+Jazz | WWOZ New Orleans | USA | programme | #F2A900 bungee | https://wwoz-sc.streamguys1.com/wwoz-hi.mp3
+Jazz | WDCB Chicago | USA | programme | #37474F bebasneue | https://wdcb-ice.streamguys1.com/wdcb128
+Jazz | SomaFM Sonic Universe | USA | songs | clear #26A69A audiowide | https://ice6.somafm.com/sonicuniverse-128-mp3
+Jazz | Radio Swiss Jazz | Switzerland | songs | #A6192E allura | https://stream.srg-ssr.ch/srgssr/rsj/mp3/128
+Jazz | TSF Jazz | France | programme | #D81B60 abrilfatface | https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3
+Jazz | Jazz Radio | France | programme | #212121 monoton | https://jazzradio.ice.infomaniak.ch/jazzradio-high.mp3
+Jazz | SmoothJazz.com.pl | Poland | songs | clear #26A69A allison | https://bcast.vigormultimedia.com:48888/sjcompl320mp3
+Jazz | NRK Jazz | Norway | programme | #1565C0 courierprime | https://lyd.nrk.no/nrk_radio_jazz_mp3_h

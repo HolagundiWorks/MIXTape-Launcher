@@ -2,124 +2,130 @@ package com.codex.carbonaudio;
 
 import android.Manifest;
 import android.app.Activity;
-import android.media.AudioManager;
-import android.media.MediaCodec;
-import android.media.MediaExtractor;
-import android.media.MediaFormat;
-import android.content.ContentUris;
-import android.content.res.ColorStateList;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
+import android.content.ServiceConnection;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Rect;
-import android.graphics.LinearGradient;
-import android.graphics.RadialGradient;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
-import android.os.Bundle;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
-import android.content.pm.PackageManager;
-import android.provider.MediaStore;
-import android.text.TextUtils;
+import android.os.IBinder;
+import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.MotionEvent;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ProgressBar;
-import android.widget.SearchView;
-import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 
-import org.videolan.libvlc.LibVLC;
-import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
 
-import java.io.InputStream;
-import java.io.File;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.ShortBuffer;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Locale;
-import java.util.Random;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.io.InputStream;
+import java.util.Locale;
 
-public final class MainActivity extends Activity {
-    private static final int MEDIA_PERMISSION_REQUEST = 41;
-    private static final int BG = Color.rgb(255, 255, 255);      // Pure white across all screens
-    private static final int SURFACE = Color.rgb(255, 255, 255); // Carbon White
-    private static final int RAISED = Color.rgb(255, 255, 255);
-    private static final int LINE = Color.rgb(141, 141, 141);    // Carbon Gray 50
-    private static final int WHITE = Color.rgb(22, 22, 22);      // Carbon Gray 100 / ink
-    private static final int MUTED = Color.rgb(82, 82, 82);      // Carbon Gray 70
-    private static final int BLUE = Color.rgb(15, 98, 254); // Carbon Blue 60
+/** The cassette player, which is swiped to change the station and tapped for the list, the list of stations and the equalizer. */
+public final class MainActivity extends Activity implements RadioService.Listener {
+    // The front plate of a hi-fi, engraved, with dark windows and glowing writing; setSkin() chooses the colours
+    private int WINDOW, INK, MUTED;
+    private int GLOW;      // writing in the windows
+    private int LED;       // lamps, and what is chosen on the plate
+    /** The dark skin like a portable CD player of around 1990: black rubber, and calculator writing on an amber liquid crystal. */
+    private boolean black;
+    /** The light skin of today: flat, in white, grey and black with one red, round shapes and writing in dots. */
+    private boolean modern;
+    private static final String[] SKINS = {"SILVER", "BLACK", "MODERN"};
+    private int skin;
+    private static final int GRID=12;      // the one gap between the parts of the modern skin
+    private static final int CARD=Color.rgb(250,250,250);      // the white parts of the modern skin
+    private static final int REDDISH=Color.rgb(206,58,42);      // the second colour printed on the black skin
+    private Typeface engraved;
+    private Typeface pixels;      // the writing of the song display; the modern skin sets it in dots
+    private static final int LINE = Color.rgb(141, 141, 141);
+    private static final int RAISED = Color.rgb(120, 112, 100);
     private static final int ORANGE = Color.rgb(242, 92, 0);
-    private static final int CYAN = Color.rgb(120, 169, 255);
-    private static final int PINK = Color.rgb(239, 83, 125);
+    // The cassettes of the list, printed in few colours
+    private static final int CREAM = Color.rgb(240, 233, 219);
+    private static final int RED = Color.rgb(211, 38, 42);
+    private static final int AMBER = Color.rgb(226, 110, 48);
+    private static final int YELLOW = Color.rgb(236, 184, 60);
+    private static final int BLACK = Color.BLACK;
 
-    private final ArrayList<Track> library = new ArrayList<>();
-    private final ArrayList<Track> visible = new ArrayList<>();
+    private final List<Station> visible = new ArrayList<>();
     private final Handler handler = new Handler();
-    private final Random random = new Random();
-    private LibVLC libVLC;
-    private MediaPlayer player;
-    private TrackAdapter adapter;
+    /** Null until the service is connected. */
+    private RadioService radio;
+    private StationAdapter adapter;
     private ListView list;
-    private TextView status, count, nowTitle, nowArtist, time;
-    private ImageView art;
     private CassetteView cassette;
-    private ProgressBar progress;
-    private ImageButton play;
-    private LinearLayout host;
-    private WaveformView waveform;
-    private RetroVuMeterView vuMeter;
-    private int currentIndex = -1;
-    private int playlistSort = 0;
-    private String playlistQuery = "";
-    private Button songsTab, artistsTab, albumsTab;
-    private boolean shuffle;
-    private int playbackMode;
+    private ReelsView reels;
+    /** How far the wheels have turned, in degrees; kept so that they go on from where they stood. */
+    private float turned;
+    private PianoKey play;
+    private VolumeKnob volume;
+    private NeedleMeter meter;
+    private SongDisplay display;
+    private Clicks clicks;
+    /** Slow to load or draw, so they are kept while the app is open: the picture of the cassette, the metal of the door and the last cassette with its key. */
+    private Bitmap photo,plate,body;
+    private String bodyOf="";
+    private FrameLayout host;
+    private final Button[] tabs = new Button[Station.GROUPS.length];
+    private android.widget.ScrollView groupScroll;
+    private String groupInView = "";
     private boolean htcBeatsActive;
     private MediaPlayer.Equalizer equalizer;
-    private String eqProfile="BEATS";
+    private String eqProfile="FLAT";
     private int activeCustom=-1;
     private boolean eqEnabled=true;
-    private int currentPage=0;
+    /** The left of the front holds one of three pages, side by side; the meter, the knob and the keys beside it always stay. */
+    private static final int CASSETTE=0,STATIONS=1,EQUALIZER=2;
+    private FrameLayout pane;
+    private View[] pages=new View[3];
+    private int currentPage=CASSETTE;
+    private PianoKey lists,sliders;
+    private boolean turning;
     private float swipeDownX,swipeDownY;
     private boolean swipeBlocked;
-    private long pageChangedAt;
-    private volatile float[] waveformPeaks = new float[120];
-    private volatile String waveformPath = "";
-    private final Runnable waveTick = new Runnable() {
+    /** What a swipe moves, and whether the finger has taken hold of it. */
+    private FrameLayout frame;
+    private boolean held,changing,sideways;
+    private final Runnable pulse = new Runnable() {
         @Override public void run() {
-            if (waveform != null) waveform.invalidate();
-            if (cassette != null) cassette.invalidate();
-            if (vuMeter != null) vuMeter.invalidate();
-            if (currentPage==1 && adapter!=null) adapter.notifyDataSetChanged();
-            handler.postDelayed(this,player!=null&&player.isPlaying()?60:500);
+            if (adapter != null && currentPage == STATIONS) adapter.notifyDataSetChanged();
+            if (volume != null) volume.refresh();
+            if (black && meter != null && light != (wantsLight() ? 1 : 0)) { meter.invalidate(); display.invalidate(); }
+            handler.postDelayed(this, 450);
         }
+    };
+
+    private final ServiceConnection connection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            radio = ((RadioService.LocalBinder) binder).service();
+            radio.setListener(MainActivity.this);
+            restoreEq();
+            showFront();
+        }
+        @Override public void onServiceDisconnected(ComponentName name) { radio = null; }
     };
 
     @Override protected void onCreate(Bundle state) {
@@ -127,472 +133,967 @@ public final class MainActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        createPlayer();
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         enableHtcBeats();
-        buildInterface();
-        ensureMediaPermission();
-    }
-
-    private void ensureMediaPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) { loadLibrary(); return; }
-        String permission=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE;
-        if (checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED) loadLibrary();
-        else requestPermissions(new String[]{permission},MEDIA_PERMISSION_REQUEST);
-    }
-
-    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){
-        super.onRequestPermissionsResult(requestCode,permissions,results);
-        if(requestCode==MEDIA_PERMISSION_REQUEST&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)loadLibrary();
-    }
-
-    private void createPlayer() {
-        ArrayList<String> options = new ArrayList<>();
-        options.add("--audio-time-stretch");
-        options.add("--no-video");
-        options.add("--avcodec-skiploopfilter=4");
-        libVLC = new LibVLC(this, options);
-        player = new MediaPlayer(libVLC);
-        player.setEventListener(event -> runOnUiThread(() -> onPlayerEvent(event)));
-    }
-
-    private void buildInterface() {
-        host = column();
-        host.setBackgroundColor(BG);
+        android.content.SharedPreferences look = getSharedPreferences("mixtape_look", MODE_PRIVATE);
+        clicks = new Clicks(this);
+        setSkin(look.getInt("skin", look.getBoolean("black", false) ? 1 : 0));
+        host = new FrameLayout(this);
         setContentView(host);
-        showPlayerScreen();
+        if (Build.VERSION.SDK_INT >= 28) {           // the background goes round the camera hole, the content beside it
+            WindowManager.LayoutParams window = getWindow().getAttributes();
+            window.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(window);
+            host.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.view.DisplayCutout hole = insets.getDisplayCutout();
+                if (hole == null) v.setPadding(0, 0, 0, 0);
+                else v.setPadding(hole.getSafeInsetLeft(), hole.getSafeInsetTop(), hole.getSafeInsetRight(), hole.getSafeInsetBottom());
+                return insets;
+            });
+        }
+        showFront();
+        bindService(new Intent(this, RadioService.class), connection, BIND_AUTO_CREATE);
+        // The notification with the controls needs a yes from Android 13 on; the radio plays without it too.
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
-    private void showPlayerScreen() {
-        currentPage=0;
-        host.removeAllViews();
-        FrameLayout deck=new FrameLayout(this);deck.setBackgroundColor(BG);host.addView(deck,new LinearLayout.LayoutParams(-1,-1));
-        cassette=new CassetteView(this);if(currentIndex>=0)cassette.setTrack(library.get(currentIndex).title,library.get(currentIndex).artist,library.get(currentIndex).album);deck.addView(cassette,new FrameLayout.LayoutParams(-1,-1));
-        status=label("",10,Color.WHITE,true);status.setVisibility(View.INVISIBLE);deck.addView(status,frameAt(0,0,1,1));
-        count=label(library.size()+" TRACKS",9,Color.WHITE,true);count.setVisibility(View.INVISIBLE);deck.addView(count,frameAt(0,0,1,1));
-        nowTitle=label(currentIndex>=0?library.get(currentIndex).title:"Select a track",10,Color.WHITE,true);nowTitle.setVisibility(View.INVISIBLE);deck.addView(nowTitle,frameAt(0,0,1,1));
-        nowArtist=label(currentIndex>=0?library.get(currentIndex).artist:library.size()+" tracks ready",10,Color.WHITE,false);nowArtist.setVisibility(View.INVISIBLE);deck.addView(nowArtist,frameAt(0,0,1,1));
-        waveform=null;time=label("",1,Color.TRANSPARENT,false);time.setVisibility(View.INVISIBLE);deck.addView(time,frameAt(0,0,1,1));progress=null;
-        deck.addView(new VerticalVolumeView(this),frameAt(44,80,44,154));
-        deck.addView(modeButton("ARTIST",1),frameAt(518,82,68,42));deck.addView(modeButton("ALBUM",2),frameAt(518,132,68,42));deck.addView(modeButton("SHUFFLE",3),frameAt(518,182,68,42));
-        LinearLayout controls=row();controls.setGravity(Gravity.CENTER);controls.setBackgroundColor(Color.TRANSPARENT);controls.setPadding(dp(6),0,dp(6),0);
-        ImageButton previous=iconButton(R.drawable.ic_material_skip_previous,v->previous(),false);previous.setColorFilter(Color.BLACK);controls.addView(previous,circleLp(48,4));
-        play=iconButton(player!=null&&player.isPlaying()?R.drawable.ic_material_pause:R.drawable.ic_material_play,v->togglePlay(),true);play.setColorFilter(ORANGE);controls.addView(play,circleLp(60,6));
-        ImageButton next=iconButton(R.drawable.ic_material_skip_next,v->next(),false);next.setColorFilter(Color.BLACK);controls.addView(next,circleLp(48,4));
-        deck.addView(controls,frameAt(220,286,200,54));
-        if(currentIndex>=0)extractWaveform(library.get(currentIndex));
-        startWaveRefresh();
+    private void setSkin(int which) {
+        skin = which < 0 || which >= SKINS.length ? 0 : which;
+        black = skin == 1; modern = skin == 2;
+        WINDOW = look(Color.rgb(24, 23, 21), Color.rgb(255, 188, 62), Color.rgb(10, 10, 10));
+        INK = look(Color.rgb(38, 34, 30), Color.rgb(236, 235, 242), Color.rgb(18, 18, 18));
+        MUTED = look(Color.rgb(68, 60, 50), Color.rgb(176, 174, 192), Color.rgb(92, 92, 92));
+        GLOW = look(Color.rgb(57, 255, 20), Color.rgb(48, 34, 14), Color.rgb(246, 246, 246));
+        LED = look(Color.rgb(196, 40, 24), Color.rgb(255, 188, 62), Color.rgb(215, 25, 33));
+        if (pixels == null) pixels = Typeface.createFromAsset(getAssets(), "fonts/vt323.ttf");
+        clicks.skin(skin);
+        engraved = modern ? Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) : Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        plate = null;                                                // the door is drawn anew
+        getWindow().setBackgroundDrawable(new FrontPlate(false));    // also beside the camera hole
+        getSharedPreferences("mixtape_look", MODE_PRIVATE).edit().putInt("skin", skin).remove("black").apply();
+    }
+    private int look(int silver, int dark, int light) { return modern ? light : black ? dark : silver; }
+    /** A colour of the light metal, or in the black skin soft matte rubber, which hardly gets lighter or darker. */
+    private int metal(int red, int green, int blue) {
+        if (modern) { int light = 122 + 26 * (red + green + blue) / 765; return Color.rgb(light, light - 5, light - 9); }
+        if (!black) return Color.rgb(red, green, blue);
+        int dark = 27 + 17 * (red + green + blue) / 765;
+        return Color.rgb(dark, dark, dark + 1);
+    }
+    /** A dark line or gap between two parts. */
+    private int gap(int red, int green, int blue) { return look(Color.rgb(red, green, blue), Color.rgb(15, 15, 16), Color.rgb(40, 40, 40)); }
+    /** The light on an edge, which rubber hardly has and the flat modern skin not at all. */
+    private int shine(int alpha) { return modern ? Color.TRANSPARENT : Color.argb(black ? alpha / 11 : alpha, 255, 252, 244); }
+    private int shadow(int alpha, int red, int green, int blue) { return black || modern ? Color.argb(modern ? alpha * 2 / 3 : alpha, 0, 0, 0) : Color.argb(alpha, red, green, blue); }
+    /** The radius of a corner; rubber has no sharp ones. */
+    private float corner(float metal) { return dp(modern ? metal * 3.2f : black ? metal * 2.2f : metal); }
+
+    // Writing in the windows: in the font of the paint, or in the black skin in calculator segments where these have all letters
+    private final java.util.Map<String, Bitmap> written = new java.util.HashMap<>();
+    private float segmentHeight(Paint p) { return p.getTextSize() * (p.getTypeface() == engraved ? .86f : .62f); }
+    private static float cell(char one) { return one == '.' || one == ',' || one == ':' ? .34f : one == ' ' ? .5f : .8f; }
+    /** From dot to dot in the writing of the modern skin, or 0 where the text is set in a font. */
+    private int pitch(Paint p, String text) { return modern && p.getTypeface() == pixels && Dots.fits(Dots.fold(text)) ? Math.max(2, Math.round(p.getTextSize() * .07f)) : 0; }
+    private void writeDots(Canvas c, Paint p, String text, float x, float y, int pitch) {
+        String folded = Dots.fold(text), key = folded + "\n" + pitch + "\n" + (p.getColor() | 0xff000000);
+        Bitmap line = written.get(key);
+        if (line == null) {
+            if (written.size() > 60) written.clear();
+            line = Bitmap.createBitmap(Math.max(1, folded.length() * (Dots.WIDE + 1) * pitch), Dots.HIGH * pitch, Bitmap.Config.ARGB_8888);
+            Canvas on = new Canvas(line);
+            Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+            q.setColor(p.getColor() | 0xff000000);
+            for (int i = 0; i < folded.length(); i++) for (int column = 0; column < Dots.WIDE; column++) for (int row = 0; row < Dots.HIGH; row++)
+                if (Dots.lit(folded.charAt(i), column, row)) on.drawCircle((i * (Dots.WIDE + 1) + column + .5f) * pitch, (row + .5f) * pitch, pitch * .46f, q);
+            written.put(key, line);
+        }
+        if (p.getTextAlign() != Paint.Align.LEFT) x -= wide(p, text) / (p.getTextAlign() == Paint.Align.CENTER ? 2 : 1);
+        p.clearShadowLayer();
+        c.drawBitmap(line, Math.round(x), Math.round(y - Dots.HIGH * pitch), p);
+    }
+    private float wide(Paint p, String text) {
+        int pitch = pitch(p, text);
+        if (pitch > 0) return (Dots.fold(text).length() * (Dots.WIDE + 1) - 1) * pitch;
+        String folded = black ? Segments.fold(text) : "";
+        if (!black || !Segments.fits(folded)) return p.measureText(text);
+        float cells = 0;
+        for (char one : folded.toCharArray()) cells += cell(one);
+        return cells * segmentHeight(p);
+    }
+    private String fit(Paint p, String text, float room) {
+        String kept = text;
+        while (kept.length() > 4 && wide(p, kept) > room) kept = kept.substring(0, kept.length() - 2);
+        return kept.equals(text) ? text : kept.trim() + "...";
+    }
+    private void write(Canvas c, Paint p, String text, float x, float y) {
+        int pitch = pitch(p, text);
+        if (pitch > 0) { writeDots(c, p, text, x, y, pitch); return; }
+        String folded = black ? Segments.fold(text) : "";
+        if (!black || !Segments.fits(folded)) { c.drawText(text, x, y, p); return; }
+        float high = segmentHeight(p);
+        int colour = p.getColor() | 0xff000000, room = (int) Math.ceil(high * .3f);
+        String key = folded + "\n" + high + "\n" + colour;
+        Bitmap line = written.get(key);                              // drawn once, as shapes are too slow to draw for every frame
+        if (line == null) {
+            if (written.size() > 60) written.clear();
+            line = Bitmap.createBitmap((int) Math.ceil(wide(p, text)) + 2 * room, (int) Math.ceil(high) + 2 * room, Bitmap.Config.ARGB_8888);
+            Canvas on = new Canvas(line);
+            on.translate(room, room + high);
+            android.graphics.Path path = segments(folded, high);
+            Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+            q.setColor(colour); q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(high * .2f); q.setStrokeJoin(Paint.Join.ROUND); q.setAlpha(26); on.drawPath(path, q);      // the soft shadow of the crystal
+            q.setStyle(Paint.Style.FILL); q.setAlpha(15); on.drawPath(segments(folded.replaceAll("[^ .,:]", String.valueOf(Segments.ALL)), high), q);      // the strokes that are not lit
+            q.setAlpha(255); on.drawPath(path, q);
+            written.put(key, line);
+        }
+        if (p.getTextAlign() != Paint.Align.LEFT) x -= wide(p, text) / (p.getTextAlign() == Paint.Align.CENTER ? 2 : 1);
+        p.clearShadowLayer();
+        c.drawBitmap(line, Math.round(x - room), Math.round(y - high - room), p);
+    }
+    /** The strokes of a line of text that stands on y = 0, leaning a little, with pointed ends. */
+    private static android.graphics.Path segments(String text, float high) {
+        android.graphics.Path path = new android.graphics.Path();
+        float left = high * .1f, width = high * .54f, thick = high * .055f, lean = .1f;
+        for (char one : text.toCharArray()) {
+            if (one == '.' || one == ',' || one == ':') {
+                path.addRect(left, -thick * 2.6f, left + thick * 2.6f, 0, android.graphics.Path.Direction.CW);
+                if (one == ':') path.addRect(left + high * .06f, -high * .72f, left + high * .06f + thick * 2.6f, -high * .72f + thick * 2.6f, android.graphics.Path.Direction.CW);
+            } else if (one == '•') path.addRect(left + width / 2 - thick * 1.5f, -high * .5f - thick * 1.5f, left + width / 2 + thick * 1.5f, -high * .5f + thick * 1.5f, android.graphics.Path.Direction.CW);
+            int strokes = Segments.of(one);
+            for (int i = 0; i < Segments.STROKES.length; i++) {
+                if ((strokes >> i & 1) == 0) continue;
+                float[] ends = Segments.STROKES[i];
+                float y0 = (ends[1] - 1) * high, y1 = (ends[3] - 1) * high, x0 = left + ends[0] * width - y0 * lean, x1 = left + ends[2] * width - y1 * lean;
+                float far = (float) Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / far, dy = (y1 - y0) / far, gap = high * .018f;
+                x0 += dx * gap; y0 += dy * gap; x1 -= dx * gap; y1 -= dy * gap;
+                float ax = dx * thick, ay = dy * thick;
+                path.moveTo(x0, y0);
+                path.lineTo(x0 + ax - ay, y0 + ay + ax); path.lineTo(x1 - ax - ay, y1 - ay + ax);
+                path.lineTo(x1, y1);
+                path.lineTo(x1 - ax + ay, y1 - ay - ax); path.lineTo(x0 + ax + ay, y0 + ay - ax);
+                path.close();
+            }
+            left += cell(one) * high;
+        }
+        return path;
     }
 
-    private void showLibraryScreen() {
-        currentPage=1;
-        handler.removeCallbacks(waveTick);
-        host.removeAllViews();
-        FrameLayout screen=new FrameLayout(this);screen.setBackgroundColor(BG);host.addView(screen,new LinearLayout.LayoutParams(-1,-1));
-        FrameLayout inlay=new FrameLayout(this);inlay.setBackgroundColor(BG);screen.addView(inlay,frameAt(10,8,620,344));
-        TextView archive=label("MIXTape Launcher  •  AUDIO ARCHIVE",10,WHITE,false);inlay.addView(archive,frameAt(10,5,300,24));
-        TextView year=label("2026 ©    ◉",10,MUTED,false);year.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);inlay.addView(year,frameAt(450,5,112,24));
-        LinearLayout top=row();
-        songsTab=playlistTab("SONGS",0); artistsTab=playlistTab("ARTISTS",1); albumsTab=playlistTab("ALBUMS",2);
-        top.addView(songsTab,new LinearLayout.LayoutParams(0,dp(30),1f));top.addView(artistsTab,new LinearLayout.LayoutParams(0,dp(30),1f));top.addView(albumsTab,new LinearLayout.LayoutParams(0,dp(30),1f));inlay.addView(top,frameAt(10,29,500,30));
-        count=label("",1,Color.TRANSPARENT,false);count.setVisibility(View.INVISIBLE);inlay.addView(count,frameAt(0,0,1,1));
-        updatePlaylistTabs();
-        SearchView search=new SearchView(this);search.setQueryHint("Find a song, artist or album");search.setIconifiedByDefault(false);search.setBackgroundColor(Color.TRANSPARENT);search.setVisibility(View.GONE);
-        int searchId=getResources().getIdentifier("search_src_text","id","android");TextView searchText=(TextView)search.findViewById(searchId);if(searchText!=null){searchText.setTextColor(WHITE);searchText.setHintTextColor(MUTED);searchText.setTextSize(11);}
-        int magId=getResources().getIdentifier("search_mag_icon","id","android");ImageView mag=(ImageView)search.findViewById(magId);if(mag!=null)mag.setColorFilter(WHITE);int closeId=getResources().getIdentifier("search_close_btn","id","android");ImageView close=(ImageView)search.findViewById(closeId);if(close!=null)close.setColorFilter(WHITE);
-        search.setOnQueryTextListener(new SearchView.OnQueryTextListener(){ public boolean onQueryTextSubmit(String q){filter(q);return true;} public boolean onQueryTextChange(String q){filter(q);return true;} });
-        inlay.addView(search,frameAt(6,29,500,34));
-        FrameLayout searchCircle=new FrameLayout(this);searchCircle.setBackground(oval(Color.TRANSPARENT,LINE));ImageButton searchButton=iconButton(R.drawable.ic_material_search,v->{boolean opening=search.getVisibility()!=View.VISIBLE;search.setVisibility(opening?View.VISIBLE:View.GONE);if(opening){search.setIconified(false);search.requestFocus();}else{search.setQuery("",false);filter("");}} ,false);searchButton.setColorFilter(WHITE);searchButton.setContentDescription("Open playlist search");searchCircle.addView(searchButton,new FrameLayout.LayoutParams(-1,-1));inlay.addView(searchCircle,frameAt(518,24,38,38));
-        View rule=new View(this);rule.setBackgroundColor(LINE);inlay.addView(rule,frameAt(12,63,544,1));
-        list=new ListView(this);list.setBackgroundColor(Color.TRANSPARENT);list.setDivider(null);list.setDividerHeight(0);list.setSelector(android.R.color.transparent);list.setVerticalScrollBarEnabled(false);
-        adapter=new TrackAdapter(); list.setAdapter(adapter); list.setOnItemClickListener((p,v,pos,id)->{playTrack(visible.get(pos));showPlayerScreen();});
-        inlay.addView(list,frameAt(10,66,552,268));inlay.addView(new InlaySpineView(this),frameAt(568,28,44,304));
-        showAll();
-        startWaveRefresh();
+    /** The amber light behind the displays of the black skin, from 0 to 1: on while the radio plays and for a while after a touch. */
+    private float light=1;
+    private long lightAt,touchedAt=android.os.SystemClock.uptimeMillis();
+    private boolean wantsLight(){return currentPage==EQUALIZER||radio!=null&&radio.wanted()||android.os.SystemClock.uptimeMillis()-touchedAt<8000;}
+    /** Takes light off a display that has just been drawn. */
+    private void dim(Canvas c,View on,Paint p){
+        if(!black)return;long now=android.os.SystemClock.uptimeMillis();float step=Math.min(100,now-lightAt)/1000f;lightAt=now;
+        light=wantsLight()?Math.min(1,light+step*5):Math.max(0,light-step);
+        if(light<1){p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(Math.round(135*(1-light)),52,38,16));c.drawRoundRect(new RectF(dp(3),dp(3),on.getWidth()-dp(3.5f),on.getHeight()-dp(3.5f)),corner(2),corner(2),p);}
+        if(light!=(wantsLight()?1:0))on.postInvalidateDelayed(30);
+    }
+    private void wake(){touchedAt=android.os.SystemClock.uptimeMillis();if(black&&light<1){meter.invalidate();display.invalidate();}}
+
+    @Override public void onRadioChanged() {
+        if (cassette != null) { cassette.show(); display.show(); reels.invalidate(); }
+        if (play != null) showPlayState();
+        if (adapter != null) adapter.notifyDataSetChanged();
     }
 
-    private void showEqualizerScreen() {
-        currentPage=-1;
-        handler.removeCallbacks(waveTick);host.removeAllViews();
-        int ivory=BG,ink=WHITE;FrameLayout console=new FrameLayout(this);console.setBackgroundColor(BG);host.addView(console,new LinearLayout.LayoutParams(-1,-1));
-        ImageView eqMark=new ImageView(this);eqMark.setImageResource(R.drawable.ic_material_equalizer);eqMark.setColorFilter(ink);eqMark.setPadding(dp(8),dp(8),dp(8),dp(8));console.addView(eqMark,frameAt(12,6,42,42));
-        Switch power=new Switch(this);power.setText(eqEnabled?" EQ ON":" EQ OFF");power.setTextColor(ink);power.setTextSize(9);if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.M){power.setThumbTintList(ColorStateList.valueOf(ORANGE));power.setTrackTintList(ColorStateList.valueOf(RAISED));}power.setChecked(eqEnabled);power.setContentDescription("Equalizer power");power.setOnCheckedChangeListener((button,checked)->{eqEnabled=checked;player.setEqualizer(checked?equalizer:null);button.setText(checked?" EQ ON":" EQ OFF");});console.addView(power,frameAt(52,8,100,38));
-        TextView title=label("MIXTAPE SOUND CHARACTER",15,ink,true);title.setGravity(Gravity.CENTER);console.addView(title,frameAt(170,7,292,40));
-        TextView dsp=label(htcBeatsActive?"HTC BEATS  •  ACTIVE":"SOFTWARE EQ",9,htcBeatsActive?ORANGE:MUTED,true);dsp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);console.addView(dsp,frameAt(466,8,158,38));
-        LinearLayout presets=row();for(String name:new String[]{"FLAT","BEATS","ROCK","VOCAL","JAZZ","CLASSIC","ELECTRO"}){Button b=button(name,8,ink,v->{activeCustom=-1;applyEqProfile(((Button)v).getText().toString());showEqualizerScreen();});boolean active=activeCustom<0&&name.equals(eqProfile);b.setTextColor(active?ORANGE:ink);b.setBackgroundColor(Color.TRANSPARENT);b.setElevation(0);b.setPadding(0,0,0,0);b.setMinHeight(0);b.setGravity(Gravity.CENTER);presets.addView(b,new LinearLayout.LayoutParams(0,dp(34),1f));}console.addView(presets,frameAt(16,46,608,34));
-        LinearLayout customs=row();for(int i=0;i<3;i++){final int slot=i;String name="CUSTOM "+(i+1);Button b=button(name,9,ink,v->{loadCustomEq(slot);showEqualizerScreen();});boolean active=activeCustom==i;b.setTextColor(active?ORANGE:ink);b.setBackgroundColor(Color.TRANSPARENT);b.setElevation(0);b.setPadding(0,0,0,0);b.setMinHeight(0);b.setGravity(Gravity.CENTER);customs.addView(b,new LinearLayout.LayoutParams(0,dp(34),1f));}console.addView(customs,frameAt(16,82,608,34));
-        console.addView(new ProEqBankView(this),frameAt(16,120,608,206));
-        TextView note=label(activeCustom>=0?"CUSTOM SLOT — EDITABLE  •  AUTO-SAVED":"FACTORY PRESET — LOCKED  •  SELECT A CUSTOM SLOT TO EDIT",8,activeCustom>=0?ORANGE:MUTED,true);note.setGravity(Gravity.CENTER);console.addView(note,frameAt(70,332,500,18));
-        startWaveRefresh();
+    /** Builds the front anew, for the start and for another skin, and stays on the page that is open. */
+    private void showFront() {
+        int first=list==null?0:list.getFirstVisiblePosition();
+        host.removeAllViews();host.setBackground(new FrontPlate(true));pages=new View[3];adapter=null;held=turning=false;
+        LinearLayout deck=row();deck.setGravity(Gravity.CENTER_VERTICAL);host.addView(deck,new FrameLayout.LayoutParams(-1,-1));
+        pane=new FrameLayout(this);
+        deck.addView(pane,new LinearLayout.LayoutParams(0,-1,1f));deck.addView(controls(),new LinearLayout.LayoutParams(dp(182),-1));
+        page(CASSETTE);page(currentPage).setVisibility(View.VISIBLE);if(currentPage!=CASSETTE)pages[CASSETTE].setVisibility(View.INVISIBLE);else pages[CASSETTE].setVisibility(View.VISIBLE);
+        if(currentPage==STATIONS)list.setSelection(first);
+        final FrameLayout mine=pane;pane.postDelayed(()->{if(mine==pane&&radio!=null){page(STATIONS);page(EQUALIZER);}},700);      // ready for the first press of a key
+        showPlayState();
+    }
+
+    /** A page, built when it is first needed and hidden until it is turned to. */
+    private View page(int which) {
+        if(pages[which]==null){View made=which==CASSETTE?cassettePage():which==STATIONS?stationsPage():equalizerPage();made.setVisibility(View.INVISIBLE);pages[which]=made;pane.addView(made,0,new FrameLayout.LayoutParams(-1,-1));}
+        return pages[which];
+    }
+
+    /** Slides to a page; the stations are then at the one that plays. */
+    private void turnTo(int which) {
+        if(which==currentPage||turning||changing||held||radio==null)return;
+        final View come=page(which),go=pages[currentPage];int way=which>currentPage?1:-1;
+        if(which==STATIONS)list.setSelection(Math.max(0,visible.indexOf(radio.station())-2));
+        turning=true;currentPage=which;come.setTranslationX(way*pane.getWidth());come.setVisibility(View.VISIBLE);
+        go.animate().translationX(-way*pane.getWidth()).setDuration(240).start();
+        come.animate().translationX(0).setDuration(240).withEndAction(()->{go.setVisibility(View.INVISIBLE);go.setTranslationX(0);turning=false;}).start();
+        showPlayState();
+    }
+
+    /** The song display and the cassette in its deck. */
+    private View cassettePage() {
+        frame=new FrameLayout(this);held=changing=false;
+        cassette=new CassetteView(this);cassette.setOnClickListener(v->{clicks.buzz(20);turnTo(STATIONS);});frame.addView(cassette,new FrameLayout.LayoutParams(-1,-1));
+        reels=new ReelsView(this,cassette.picture);frame.addView(reels,new FrameLayout.LayoutParams(-1,-1));
+        DeckDoor door=new DeckDoor(this);door.addView(frame);display=new SongDisplay(this);door.addView(display);flag=null;if(modern){flag=new FlagView(this);door.addView(flag);}
+        cassette.show();display.show();return door;
+    }
+
+    /** The meter, the switch of the skins, the volume knob and the keys, which stay on every page. */
+    private View controls() {
+        meter=new NeedleMeter(this);volume=new VolumeKnob(this);
+        PlateSwitch skins=new PlateSwitch(this,SKINS[skin],skin/2f,v->{setSkin((skin+1)%SKINS.length);showFront();});
+        KeyBlock keys=new KeyBlock(this);
+        play=keys.add(new PianoKey(this,PianoKey.PLAY,"PLAY",v->{if(radio!=null&&!radio.wanted())radio.toggle();turnTo(CASSETTE);}));
+        keys.add(new PianoKey(this,PianoKey.STOP,"STOP",v->{if(radio!=null&&radio.wanted())radio.toggle();}));
+        lists=keys.add(new PianoKey(this,PianoKey.LIST,"LIST",v->turnTo(currentPage==STATIONS?CASSETTE:STATIONS)));
+        sliders=keys.add(new PianoKey(this,PianoKey.SLIDERS,"EQUALIZER",v->turnTo(currentPage==EQUALIZER?CASSETTE:EQUALIZER)));      // PLAY or a second press of either goes back to the cassette
+        LinearLayout right=column();
+        if(modern){                // from the top of the song display to the bottom of the deck
+            right.setPadding(dp(GRID),dp(GRID),dp(GRID),dp(GRID));right.setClipToPadding(false);
+            FrameLayout tall=card();            // one card: the round meter with the light beside it, and in the opposite corner the knob with the switch at its left
+            FrameLayout.LayoutParams first=new FrameLayout.LayoutParams(dp(84),dp(84),Gravity.LEFT|Gravity.TOP);first.leftMargin=first.topMargin=dp(GRID);tall.addView(meter,first);
+            tall.addView(volume,new FrameLayout.LayoutParams(-1,-1));
+            FrameLayout.LayoutParams beside=new FrameLayout.LayoutParams(dp(40),dp(62),Gravity.LEFT|Gravity.TOP);beside.leftMargin=dp(4);beside.topMargin=dp(132);tall.addView(skins,beside);
+            LinearLayout.LayoutParams rest=new LinearLayout.LayoutParams(-1,0,1f);rest.bottomMargin=dp(GRID);right.addView(tall,rest);
+            LinearLayout.LayoutParams low=new LinearLayout.LayoutParams(-1,dp(54));low.leftMargin=low.rightMargin=-Math.round(dp(2.3f));right.addView(keys,low);      // so that the first and the last key end with the card
+            return right;}
+        right.setGravity(Gravity.CENTER_HORIZONTAL);right.setPadding(0,dp(11),0,dp(22));      // from the top of the song display to the bottom of the door
+        right.addView(meter,new LinearLayout.LayoutParams(dp(166),dp(72)));right.addView(new View(this),new LinearLayout.LayoutParams(1,0,1f));      // as high as the song display
+        LinearLayout turn=row();LinearLayout.LayoutParams level=new LinearLayout.LayoutParams(dp(40),dp(62));level.topMargin=Math.round(volume.middle())-dp(31);      // the switch of the skins, level with the knob
+        turn.addView(skins,level);turn.addView(volume,new LinearLayout.LayoutParams(dp(134),dp(142)));
+        right.addView(turn,new LinearLayout.LayoutParams(dp(174),dp(142)));
+        right.addView(new View(this),new LinearLayout.LayoutParams(1,0,1f));right.addView(keys,new LinearLayout.LayoutParams(dp(174),dp(82)));
+        return right;
+    }
+    /** A white card of the modern skin, with the corners and the fine outline of its deck. */
+    private GradientDrawable flat(int corner){GradientDrawable back=new GradientDrawable();back.setColor(CARD);back.setCornerRadius(dp(corner));back.setStroke(1,gap(0,0,0));return back;}
+    private FrameLayout card(){FrameLayout card=new FrameLayout(this);card.setBackground(flat(36));return card;}
+
+    private void showPlayState() {
+        meter.show(radio==null?"":radio.statusText().split("  •  ")[0],radio!=null&&radio.state()==RadioService.State.PLAYING);
+        volume.refresh();play.setActivated(radio!=null&&radio.wanted());           // the key stays down, as on a tape deck
+        lists.setActivated(currentPage==STATIONS);sliders.setActivated(currentPage==EQUALIZER);
+    }
+
+    /** A heading in dots on the plate of the modern skin. */
+    private final class DotLabel extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final String text;private final boolean middle;
+        DotLabel(Context c,String text,int size,boolean middle){super(c);this.text=text;this.middle=middle;p.setTypeface(pixels);p.setTextSize(dp(size));p.setTextAlign(middle?Paint.Align.CENTER:Paint.Align.LEFT);p.setColor(INK);setContentDescription(text);}
+        @Override protected void onDraw(Canvas c){write(c,p,text,middle?getWidth()/2f:0,(getHeight()+Dots.HIGH*pitch(p,text))/2f);}
+    }
+    /** The groups on the left, and the stations of the chosen one as a stack of cassettes on the right. */
+    private View stationsPage() {
+        LinearLayout screen=row();
+        LinearLayout side=column();side.setPadding(dp(12),dp(modern?6:16),0,dp(10));screen.addView(side,new LinearLayout.LayoutParams(dp(144),-1));
+        TextView name=label("MIXTape",24,INK,true);name.setTypeface(Typeface.create("sans-serif-black",Typeface.NORMAL));name.setTextScaleX(1.25f);side.addView(modern?new DotLabel(this,"MIXTape",36,false):name,new LinearLayout.LayoutParams(-1,dp(30)));
+        TextView what=label("INTERNET RADIO",8,INK,true);what.setGravity(Gravity.CENTER_VERTICAL);android.graphics.drawable.Drawable logo=getDrawable(R.drawable.logo_mark).mutate();logo.setTint(INK);logo.setBounds(0,0,dp(22),dp(12));what.setCompoundDrawables(logo,null,null,null);what.setCompoundDrawablePadding(dp(6));side.addView(what,new LinearLayout.LayoutParams(-1,dp(18)));
+        groupInView="";
+        LinearLayout groups=column();groupScroll=new android.widget.ScrollView(this);groupScroll.setVerticalScrollBarEnabled(false);groupScroll.setVerticalFadingEdgeEnabled(true);groupScroll.setFadingEdgeLength(dp(24));groupScroll.addView(groups);side.addView(groupScroll,new LinearLayout.LayoutParams(-1,0,1f));
+        for(int i=0;i<tabs.length;i++){final String one=Station.GROUPS[i];tabs[i]=button(one.toUpperCase(Locale.US),12,INK,v->{clicks.buzz(20);for(int at=0;at<visible.size();at++)if(visible.get(at).group.equals(one)){list.setSelection(at);break;}});tabs[i].setBackgroundColor(Color.TRANSPARENT);tabs[i].setElevation(0);tabs[i].setStateListAnimator(null);tabs[i].setMinHeight(0);tabs[i].setMinimumHeight(0);tabs[i].setPadding(0,0,0,0);tabs[i].setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);groups.addView(tabs[i],new LinearLayout.LayoutParams(-1,dp(34)));}
+        FrameLayout stack=new FrameLayout(this);LinearLayout.LayoutParams rest=new LinearLayout.LayoutParams(0,-1,1f);if(modern){rest.leftMargin=dp(GRID);rest.rightMargin=-dp(GRID);}screen.addView(stack,rest);      // the modern cassettes end where its deck does
+        list=new ListView(this);list.setBackgroundColor(Color.TRANSPARENT);list.setDivider(null);list.setDividerHeight(0);list.setSelector(android.R.color.transparent);list.setVerticalScrollBarEnabled(false);list.setClipToPadding(false);list.setPadding(0,dp(14),0,dp(14));
+        adapter=new StationAdapter();list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->{clicks.buzz(20);radio.play(visible.get(pos));turnTo(CASSETTE);});
+        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener(){
+            public void onScrollStateChanged(android.widget.AbsListView view,int state){}
+            public void onScroll(android.widget.AbsListView view,int first,int shown,int all){int at=view.pointToPosition(view.getWidth()/2,view.getHeight()/3);if(at<0)at=first;showLanguage(at<visible.size()?visible.get(at).group:"");}
+        });
+        stack.addView(list,new FrameLayout.LayoutParams(-1,-1));
+        fillList();return screen;
+    }
+
+    /** The stations of all languages in one row. */
+    private void fillList() {
+        visible.clear();if(radio!=null)visible.addAll(radio.stations());
+        adapter.notifyDataSetChanged();
+    }
+    /** Marks at the side the language or style of the stations that are in view, and scrolls there. */
+    private void showLanguage(String group) {
+        if(!group.equals(groupInView)){groupInView=group;int at=java.util.Arrays.asList(Station.GROUPS).indexOf(group);if(at>=0)groupScroll.post(()->groupScroll.smoothScrollTo(0,tabs[at].getTop()-(groupScroll.getHeight()-tabs[at].getHeight())/2));}
+        for(int i=0;i<tabs.length;i++){int color=Station.GROUPS[i].equals(group)?LED:INK;if(tabs[i].getCurrentTextColor()!=color)tabs[i].setTextColor(color);}
+    }
+
+    /** Draws the page of the equalizer anew after a change. */
+    private void refreshEqualizer() {
+        View old=pages[EQUALIZER];pages[EQUALIZER]=null;View made=page(EQUALIZER);made.setVisibility(old.getVisibility());pane.removeView(old);
+    }
+
+    private View equalizerPage() {
+        int w=(int)Math.floor((host.getWidth()-host.getPaddingLeft()-host.getPaddingRight())/dp(1f))-182,end=modern?w:w-14,edge=modern?GRID:11,apart=modern?GRID:8,part=(end-edge-apart)*68/100;FrameLayout page=new FrameLayout(this),stage=new FrameLayout(this);page.addView(stage,new FrameLayout.LayoutParams(-1,dp(360),Gravity.CENTER));
+        stage.addView(new PlateSwitch(this,eqEnabled?"ON":"OFF",eqEnabled,v->{eqEnabled=!eqEnabled;saveEq();refreshEqualizer();}),modern?frameAt(end-27,3,40,42):frameAt(end-40,1,40,42));
+        TextView title=label("GRAPHIC EQUALIZER",15,INK,false);title.setTypeface(engraved);title.setGravity(Gravity.CENTER);stage.addView(modern?new DotLabel(this,"GRAPHIC EQUALIZER",18,false):title,modern?frameAt(edge,8,170,34):frameAt(w/2-85,6,170,34));
+        TextView dsp=label(htcBeatsActive?"HTC BEATS":"SOFTWARE EQ",8,htcBeatsActive?LED:MUTED,false);dsp.setTypeface(engraved);dsp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);stage.addView(dsp,frameAt(modern?end-104:end-116,modern?8:6,70,34));
+        stage.addView(new ProEqBankView(this),modern?frameAt(edge,48,end-edge,216):frameAt(11,44,end-11,222));
+        LinearLayout presets=row(),customs=row();
+        for(final String name:new String[]{"FLAT","BEATS","ROCK","VOCAL","JAZZ","CLASSIC","ELECTRO"})presets.addView(new PlateSwitch(this,name,activeCustom<0&&name.equals(eqProfile),v->{activeCustom=-1;applyEqProfile(name);refreshEqualizer();}),new LinearLayout.LayoutParams(0,-1,1f));
+        for(int i=0;i<3;i++){final int slot=i;customs.addView(new PlateSwitch(this,"CUSTOM "+(i+1),activeCustom==i,v->{loadCustomEq(slot);refreshEqualizer();}),new LinearLayout.LayoutParams(0,-1,1f));}
+        for(LinearLayout box:new LinearLayout[]{presets,customs}){GradientDrawable line=new GradientDrawable();line.setColor(Color.TRANSPARENT);line.setCornerRadius(dp(4));line.setStroke(Math.max(1,dp(1)),MUTED);box.setBackground(modern?flat(25):line);box.setPadding(dp(modern?GRID:4),dp(2),dp(modern?GRID:4),dp(2));}
+        int low=modern?276:273;stage.addView(presets,frameAt(edge,low,part,50));stage.addView(customs,frameAt(edge+part+apart,low,end-edge-apart-part,50));
+        TextView note=label(activeCustom>=0?"DRAG THE BARS  •  SAVED AS YOU GO":"FACTORY PRESET  •  CHOOSE A CUSTOM SLOT TO DRAG THE BARS",7,MUTED,false);note.setTypeface(engraved);note.setGravity(Gravity.CENTER);stage.addView(note,frameAt(edge,modern?332:325,end-edge,15));
+        return page;
     }
 
     private void applyEqProfile(String profile){
         eqProfile=profile;equalizer=MediaPlayer.Equalizer.create();int bands=MediaPlayer.Equalizer.getBandCount();float pre="BEATS".equals(profile)?-4f:"ROCK".equals(profile)?-3f:-2f;equalizer.setPreAmp("FLAT".equals(profile)?0:pre);
-        for(int i=0;i<bands;i++){float hz=MediaPlayer.Equalizer.getBandFrequency(i),gain=0;if("BEATS".equals(profile))gain=hz<100?6:hz<300?4:hz<1500?-1:hz<6000?2:3;else if("ROCK".equals(profile))gain=hz<200?4:hz<1000?1:hz<4000?3:2;else if("VOCAL".equals(profile))gain=hz<250?-2:hz<5000?4:1;else if("JAZZ".equals(profile))gain=hz<160?2:hz<1200?1:hz<6000?2:3;else if("CLASSIC".equals(profile))gain=hz<160?2:hz<1000?0:hz<6000?1:2;else if("ELECTRO".equals(profile))gain=hz<160?6:hz<600?2:hz<2500?-2:4;equalizer.setAmp(i,gain);}player.setEqualizer(equalizer);
+        for(int i=0;i<bands;i++){float hz=MediaPlayer.Equalizer.getBandFrequency(i),gain=0;if("BEATS".equals(profile))gain=hz<100?6:hz<300?4:hz<1500?-1:hz<6000?2:3;else if("ROCK".equals(profile))gain=hz<200?4:hz<1000?1:hz<4000?3:2;else if("VOCAL".equals(profile))gain=hz<250?-2:hz<5000?4:1;else if("JAZZ".equals(profile))gain=hz<160?2:hz<1200?1:hz<6000?2:3;else if("CLASSIC".equals(profile))gain=hz<160?2:hz<1000?0:hz<6000?1:2;else if("ELECTRO".equals(profile))gain=hz<160?6:hz<600?2:hz<2500?-2:4;equalizer.setAmp(i,gain);}saveEq();
     }
-    private void loadCustomEq(int slot){activeCustom=slot;eqProfile="CUSTOM "+(slot+1);equalizer=MediaPlayer.Equalizer.create();int bands=MediaPlayer.Equalizer.getBandCount();android.content.SharedPreferences prefs=getSharedPreferences("mixtape_eq",MODE_PRIVATE);for(int i=0;i<bands;i++)equalizer.setAmp(i,prefs.getFloat("custom_"+slot+"_band_"+i,0f));equalizer.setPreAmp(prefs.getFloat("custom_"+slot+"_preamp",0f));if(eqEnabled)player.setEqualizer(equalizer);}
+    private void loadCustomEq(int slot){activeCustom=slot;eqProfile="CUSTOM "+(slot+1);equalizer=MediaPlayer.Equalizer.create();int bands=MediaPlayer.Equalizer.getBandCount();android.content.SharedPreferences prefs=getSharedPreferences("mixtape_eq",MODE_PRIVATE);for(int i=0;i<bands;i++)equalizer.setAmp(i,prefs.getFloat("custom_"+slot+"_band_"+i,0f));equalizer.setPreAmp(prefs.getFloat("custom_"+slot+"_preamp",0f));saveEq();}
+    /** Keeps the choice and gives it to the player. */
+    private void saveEq(){getSharedPreferences("mixtape_eq",MODE_PRIVATE).edit().putString("profile",eqProfile).putInt("slot",activeCustom).putBoolean("enabled",eqEnabled).apply();if(radio!=null)radio.setEqualizer(eqEnabled?equalizer:null);}
+    private void restoreEq(){SharedPreferences saved=getSharedPreferences("mixtape_eq",MODE_PRIVATE);eqEnabled=saved.getBoolean("enabled",true);int slot=saved.getInt("slot",-1);if(slot>=0)loadCustomEq(slot);else applyEqProfile(saved.getString("profile","FLAT"));}
     private void enableHtcBeats(){
+        if(!"HTC".equalsIgnoreCase(Build.MANUFACTURER))return;
         try{AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);Method m=AudioManager.class.getMethod("setParameters",String.class);m.invoke(audio,"global_effect=Beats");htcBeatsActive=true;}catch(Exception ignored){htcBeatsActive=false;}
     }
     private String formatFrequency(float hz){return hz>=1000?String.format(Locale.US,"%.1fk",hz/1000f):String.format(Locale.US,"%.0fHz",hz);}
 
-    private void loadLibrary() {
-        library.clear();
-        Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-        String[] cols = { MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
-                MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
-                MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DATA,
-                MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.TRACK };
-        Cursor c = getContentResolver().query(uri, cols,
-                MediaStore.Audio.Media.IS_MUSIC + "!=0", null,
-                MediaStore.Audio.Media.ARTIST + " COLLATE NOCASE, " +
-                        MediaStore.Audio.Media.ALBUM + " COLLATE NOCASE, " +
-                        MediaStore.Audio.Media.TRACK);
-        if (c != null) {
-            while (c.moveToNext()) {
-                String path = c.getString(5);
-                String lowerPath = path == null ? "" : path.toLowerCase(Locale.US);
-                if (new File(path == null ? "" : path).isFile() && c.getLong(6) > 0 &&
-                        lowerPath.contains("/music/") &&
-                        (lowerPath.endsWith(".mp3") || lowerPath.endsWith(".flac"))) {
-                    library.add(new Track(c.getLong(0), safe(c.getString(1), "Unknown title"),
-                            safe(c.getString(2), "Unknown artist"), safe(c.getString(3), "Unknown album"),
-                            c.getLong(4), path, c.getLong(6)));
-                }
-            }
-            c.close();
-        }
-        showAll();
-        status.setText("MIXTAPE | " + library.size() + " FILES");
-        nowArtist.setText(library.size() + " tracks ready");
-    }
-
-    private void playTrack(Track track) {
-        currentIndex = library.indexOf(track);
-        Media media = new Media(libVLC, Uri.parse("file://" + track.path));
-        media.addOption(":no-video");
-        player.setMedia(media);
-        media.release();
-        player.play();
-        extractWaveform(track);
-        nowTitle.setText(track.title);
-        nowArtist.setText(track.artist + "\n" + track.album);
-        if(cassette!=null)cassette.setTrack(track.title,track.artist,track.album);
-        play.setImageResource(R.drawable.ic_material_pause);
-    }
-
-    private void onPlayerEvent(MediaPlayer.Event event) {
-        if (event.type == MediaPlayer.Event.Playing) play.setImageResource(R.drawable.ic_material_pause);
-        else if (event.type == MediaPlayer.Event.Paused || event.type == MediaPlayer.Event.Stopped)
-            play.setImageResource(R.drawable.ic_material_play);
-        else if (event.type == MediaPlayer.Event.EndReached) next();
-        if (event.type == MediaPlayer.Event.TimeChanged || event.type == MediaPlayer.Event.LengthChanged) {
-            long length = Math.max(0, player.getLength()), pos = Math.max(0, player.getTime());
-            if (progress != null) progress.setProgress(length > 0 ? (int)(pos * 1000 / length) : 0);
-            if (time != null) time.setText(formatTime(pos) + "  /  " + formatTime(length));
-            if (waveform != null) waveform.invalidate();
-        }
-    }
-
-    private void togglePlay() {
-        if (currentIndex < 0 && !library.isEmpty()) playTrack(library.get(0));
-        else if (player.isPlaying()) player.pause(); else player.play();
-    }
-    private void next() {
-        advanceTrack(1);
-    }
-    private void previous() {
-        advanceTrack(-1);
-    }
-    private void advanceTrack(int direction){if(library.isEmpty())return;if(playbackMode==3){playTrack(library.get(random.nextInt(library.size())));return;}ArrayList<Track> pool=new ArrayList<>();Track current=currentIndex>=0&&currentIndex<library.size()?library.get(currentIndex):null;for(Track t:library){if(playbackMode==1&&current!=null&&!t.artist.equalsIgnoreCase(current.artist))continue;if(playbackMode==2&&current!=null&&!t.album.equalsIgnoreCase(current.album))continue;pool.add(t);}if(pool.isEmpty())pool.addAll(library);int at=current==null?-1:pool.indexOf(current);int next=(at+direction+pool.size())%pool.size();playTrack(pool.get(next));}
-    private void selectPlaybackMode(int mode){playbackMode=playbackMode==mode?0:mode;shuffle=playbackMode==3;showPlayerScreen();}
-    private void toggleShuffle() {
-        shuffle = !shuffle;
-        status.setText(shuffle ? "SHUFFLE | ON" : "SHUFFLE | OFF");
-    }
-    private void showAll() {
-        visible.clear(); visible.addAll(library);
-        sortVisible();
-        if (adapter != null) adapter.notifyDataSetChanged();
-        if (count != null) count.setText(visible.size() + " TRACKS");
-    }
-    private void filter(String q) {
-        playlistQuery=q==null?"":q; String needle = playlistQuery.trim().toLowerCase(Locale.US);
-        visible.clear();
-        for (Track t : library) if (needle.length() == 0 ||
-                (t.title + " " + t.artist + " " + t.album).toLowerCase(Locale.US).contains(needle)) visible.add(t);
-        sortVisible();
-        adapter.notifyDataSetChanged(); count.setText(visible.size() + " TRACKS");
-    }
-    private Button playlistTab(String text,final int mode) {
-        Button b=button(text,9,WHITE,v->{playlistSort=mode;updatePlaylistTabs();filter(playlistQuery);});
-        b.setAllCaps(false);b.setPadding(dp(4),0,dp(4),0);return b;
-    }
-    private void updatePlaylistTabs() {
-        Button[] tabs={songsTab,artistsTab,albumsTab};
-        for(int i=0;i<tabs.length;i++)if(tabs[i]!=null){boolean active=i==playlistSort;tabs[i].setTextColor(active?ORANGE:WHITE);tabs[i].setBackgroundColor(Color.TRANSPARENT);tabs[i].setElevation(0);}
-    }
-    private void sortVisible() {
-        Collections.sort(visible,(a,b)->{
-            int c;
-            if(playlistSort==1){c=a.artist.compareToIgnoreCase(b.artist);if(c!=0)return c;c=a.album.compareToIgnoreCase(b.album);if(c!=0)return c;}
-            else if(playlistSort==2){c=a.album.compareToIgnoreCase(b.album);if(c!=0)return c;c=a.artist.compareToIgnoreCase(b.artist);if(c!=0)return c;}
-            c=a.title.compareToIgnoreCase(b.title);return c!=0?c:Long.compare(a.id,b.id);
-        });
-    }
-
-    private Bitmap albumArt(long albumId) {
-        try {
-            Uri u = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId);
-            InputStream in = getContentResolver().openInputStream(u);
-            Bitmap b = BitmapFactory.decodeStream(in); if (in != null) in.close(); return b;
-        } catch (Exception ignored) { return null; }
-    }
-
+    @Override protected void onStart(){super.onStart();handler.removeCallbacks(pulse);handler.post(pulse);}
+    @Override protected void onStop(){handler.removeCallbacks(pulse);super.onStop();}
     @Override protected void onResume() {
         super.onResume();
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN |
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(host!=null)showPlayerScreen();}
-    @Override protected void onUserLeaveHint(){if(host!=null&&currentPage!=0)showPlayerScreen();super.onUserLeaveHint();}
+    @Override public void onBackPressed(){if(currentPage!=CASSETTE)turnTo(CASSETTE);else super.onBackPressed();}
+    /** A swipe up or down on the cassette changes the station; one to the side does nothing, there or on the list, not even as a tap. The pages are turned with the keys. */
     @Override public boolean dispatchTouchEvent(MotionEvent event){
-        if(event.getAction()==MotionEvent.ACTION_DOWN){swipeDownX=event.getX();swipeDownY=event.getY();swipeBlocked=false;if(currentPage==0&&waveform!=null){Rect r=new Rect();waveform.getGlobalVisibleRect(r);swipeBlocked=r.contains((int)swipeDownX,(int)swipeDownY);}}
-        boolean handled=super.dispatchTouchEvent(event);
-        if(event.getAction()==MotionEvent.ACTION_UP&&!swipeBlocked&&System.currentTimeMillis()-pageChangedAt>700){float dx=event.getX()-swipeDownX,dy=Math.abs(event.getY()-swipeDownY);if(Math.abs(dx)>dp(70)&&dy<dp(55)){pageChangedAt=System.currentTimeMillis();if(dx>0){if(currentPage==1)showPlayerScreen();else if(currentPage==0)showEqualizerScreen();}else{if(currentPage==-1)showPlayerScreen();else if(currentPage==0)showLibraryScreen();}return true;}}
+        int what=event.getActionMasked();float dx=event.getX()-swipeDownX,dy=event.getY()-swipeDownY;
+        if(what==MotionEvent.ACTION_DOWN){wake();swipeDownX=event.getX();swipeDownY=event.getY();held=false;swipeBlocked=currentPage==EQUALIZER||turning||pane==null||swipeDownX<host.getPaddingLeft()||swipeDownX>host.getPaddingLeft()+pane.getRight();}
+        boolean handled=held||super.dispatchTouchEvent(event);
+        if(swipeBlocked)return handled;
+        if(what==MotionEvent.ACTION_MOVE){
+            boolean along=Math.abs(dy)>=Math.abs(dx),far=Math.max(Math.abs(dx),Math.abs(dy))>dp(10);
+            if(far&&along&&currentPage==STATIONS&&!held){swipeBlocked=true;return handled;}      // the list scrolls
+            if(!held&&!turning&&!changing&&radio!=null&&far){
+                held=true;sideways=!along;MotionEvent end=MotionEvent.obtain(event);end.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(end);end.recycle();   // no longer a tap
+            }
+            if(held&&!sideways)frame.setTranslationY(dy);
+        }else if(held&&(what==MotionEvent.ACTION_UP||what==MotionEvent.ACTION_CANCEL)){
+            held=false;if(sideways)return true;if(what==MotionEvent.ACTION_UP&&Math.abs(dy)>dp(50))changeCassette(dy<0?1:-1);else frame.animate().translationY(0).setDuration(150).start();
+        }
         return handled;
+    }
+
+    /** Slides the cassette out and the next (1) or previous (-1) one in from the other side. */
+    private void changeCassette(int direction){
+        if(changing||radio==null)return;
+        clicks.buzz(20);
+        final FrameLayout moving=frame;final float away=((View)moving.getParent()).getHeight();changing=true;
+        moving.animate().translationY(-direction*away).setDuration(160).withEndAction(()->{
+            if(radio!=null)radio.skip(direction);
+            moving.setTranslationY(direction*away);
+            moving.animate().translationY(0).setDuration(220).withEndAction(()->{if(moving==frame)changing=false;}).start();
+        }).start();
     }
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if (player != null) player.release();
-        if (libVLC != null) libVLC.release();
+        if (radio != null) radio.setListener(null);
+        unbindService(connection);
+        clicks.release();
         super.onDestroy();
     }
 
-    private final class TrackAdapter extends BaseAdapter {
+    private final class StationAdapter extends BaseAdapter {
         public int getCount() { return visible.size(); }
-        public Track getItem(int p) { return visible.get(p); }
-        public long getItemId(int p) { return visible.get(p).id; }
+        public Station getItem(int p) { return visible.get(p); }
+        public long getItemId(int p) { return p; }
         public View getView(int p, View reuse, ViewGroup parent) {
-            LinearLayout row = reuse instanceof LinearLayout ? (LinearLayout) reuse : trackRow();
-            Track t = getItem(p);
-            boolean playing=library.indexOf(t)==currentIndex&&player!=null&&player.isPlaying();String pulse=(System.currentTimeMillis()/450)%2==0?"▶":"▸";TextView title=(TextView)row.getChildAt(0);title.setText(String.format(Locale.US,"%s%02d  %s",playing?pulse+" ":"",p+1,t.title));title.setTextColor(playing?ORANGE:WHITE);
-            ((TextView)row.getChildAt(1)).setText(formatTime(t.duration));
-            return row;
-        }
-        private LinearLayout trackRow() {
-            LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(2),0,dp(5),0);r.setBackgroundColor(Color.TRANSPARENT);
-            TextView title=label("",11,WHITE,false);title.setSingleLine(true);r.addView(title,new LinearLayout.LayoutParams(0,dp(27),1f));
-            TextView duration=label("",9,MUTED,false);duration.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);r.addView(duration,new LinearLayout.LayoutParams(dp(48),dp(27)));
-            r.setLayoutParams(new ListView.LayoutParams(-1,dp(27)));
-            return r;
+            SpineView spine = reuse instanceof SpineView ? (SpineView) reuse : new SpineView(MainActivity.this);
+            spine.show(getItem(p), p);
+            return spine;
         }
     }
 
-    private static final class Track {
-        final long id, albumId, duration; final String title, artist, album, path;
-        Track(long id, String title, String artist, String album, long albumId, String path, long duration) {
-            this.id=id; this.title=title; this.artist=artist; this.album=album;
-            this.albumId=albumId; this.path=path; this.duration=duration;
+    private final java.util.Map<String,Typeface> fonts=new java.util.HashMap<>();
+    private Typeface font(Station one){
+        String name=one==null?"allison":one.font;Typeface font=fonts.get(name);
+        if(font==null){try{font=Typeface.createFromAsset(getAssets(),"fonts/"+name+".ttf");}catch(RuntimeException missing){font=Typeface.DEFAULT_BOLD;}fonts.put(name,font);}
+        return font;
+    }
+    /** The size at which a font looks as large as the others: by its capitals, except for the two pens with their tall loops. */
+    private float evenSize(Station one,float capital){
+        String name=one==null?"allison":one.font;if(name.equals("allison"))return capital*2.35f;if(name.equals("allura"))return capital*1.75f;
+        Paint p=new Paint();p.setTypeface(font(one));p.setTextSize(100);android.graphics.Rect box=new android.graphics.Rect();p.getTextBounds("H",0,1,box);return capital*100f/Math.max(30,box.height());
+    }
+
+    /** A station as the spine of a cassette in its clear case. The one that plays is ON AIR and pulled out of the stack. */
+    private final class SpineView extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        private final Typeface bold=Typeface.create("sans-serif-black",Typeface.NORMAL),small=Typeface.create("sans-serif-medium",Typeface.NORMAL);
+        /** How far each lies from the left, in hundredths of the free space, so that the stack looks put down by hand. */
+        private final int[] places={62,24,4,66,22,48,72,30,10};
+        private Station station;private int at;private boolean on,failed;private String note="",seen="";
+        SpineView(Context c){super(c);setLayoutParams(new ListView.LayoutParams(-1,-2));}
+        /** Drawn 430 units wide and made smaller to fit, with room to lie about. */
+        private float size(int width){return Math.min(1,(width-dp(52))/(float)dp(430));}
+        @Override protected void onMeasure(int width,int height){int w=MeasureSpec.getSize(width);setMeasuredDimension(w,Math.max(1,Math.round(dp(56)*size(w))));}
+        void show(Station one,int position){
+            NowPlaying now=radio.nowPlaying();station=one;at=position;on=one==radio.station()&&radio.wanted();failed=radio.hasFailed(one);
+            note=on?(radio.state()!=RadioService.State.PLAYING?radio.statusText():now.isSong()?now.title+(now.artist.isEmpty()?"":"  •  "+now.artist):now.programme.isEmpty()?one.place:now.programme)
+                    :failed?"NOT ANSWERING":one.place.toUpperCase(Locale.ROOT)+(one.songs?"  ♪":"");
+            String all=one.url+at+on+failed+note;if(all.equals(seen))return;seen=all;
+            setContentDescription(one.name+", "+one.group+", "+note+(on?", on air":""));invalidate();
         }
+        @Override protected void onDraw(Canvas c){
+            float k=size(getWidth()),w=dp(430),h=dp(54),free=getWidth()-w*k-dp(12),x=on?free:free*places[at%places.length]/110f;
+            c.save();c.translate(x,dp(1));c.scale(k,k);if(failed)c.saveLayerAlpha(0,0,w,h,110);
+            drawCase(c,w,h);
+            RectF label=new RectF(dp(12),dp(6),w-dp(12),h-dp(6));c.save();c.clipRect(label);c.translate(label.left,label.top);float lw=label.width(),lh=label.height();
+            if(on)drawOnAir(c,lw,lh);else switch(at%7){
+                case 0:drawStripes(c,lw,lh);break;case 1:drawBlack(c,lw,lh);break;case 2:drawRed(c,lw,lh);break;case 3:drawRuled(c,lw,lh);break;
+                case 4:drawLines(c,lw,lh);break;case 5:drawRedPen(c,lw,lh);break;default:drawBands(c,lw,lh);}
+            c.restore();
+            p.setColor(modern?Color.TRANSPARENT:Color.argb(34,255,255,255));c.drawRect(dp(4),dp(4),w-dp(4),h*.34f,p);   // the light on the plastic
+            if(failed)c.restore();c.restore();
+        }
+        private void drawCase(Canvas c,float w,float h){
+            if(modern){p.setStyle(Paint.Style.FILL);p.setColor(WINDOW);c.drawRoundRect(new RectF(0,0,w,h),dp(4),dp(4),p);return;}
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.BLACK);p.setShader(new android.graphics.LinearGradient(0,0,0,h,new int[]{Color.rgb(120,121,124),Color.rgb(30,30,32),Color.rgb(12,12,13),Color.rgb(84,85,88)},new float[]{0,.12f,.86f,1},android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(new RectF(0,0,w,h),dp(3),dp(3),p);p.setShader(null);
+            p.setColor(Color.BLACK);c.drawRect(dp(9),dp(4),w-dp(9),h-dp(4),p);
+            p.setColor(Color.rgb(205,207,209));for(float x:new float[]{dp(2),w-dp(5)}){c.drawRoundRect(new RectF(x,h*.2f,x+dp(3),h*.42f),dp(1),dp(1),p);c.drawRoundRect(new RectF(x,h*.58f,x+dp(3),h*.8f),dp(1),dp(1),p);}
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.argb(150,225,227,229));c.drawRoundRect(new RectF(dp(1),dp(1),w-dp(1),h-dp(1)),dp(3),dp(3),p);p.setStyle(Paint.Style.FILL);
+        }
+        private void fill(Canvas c,int color,float l,float t,float r,float b){p.setColor(color);c.drawRect(l,t,r,b,p);}
+        /** Text as large as fits between two sizes; aligned to the left, middle or right of x. */
+        private void write(Canvas c,String text,Typeface face,int color,float most,float least,float room,float x,float y,Paint.Align align){
+            p.setTypeface(face);p.setColor(color);p.setTextAlign(align);float size=most;p.setTextSize(size);while(size>least&&p.measureText(text)>room)p.setTextSize(--size);
+            String shown=text;while(shown.length()>2&&p.measureText(shown)>room)shown=shown.substring(0,shown.length()-2).trim()+"…";c.drawText(shown,x,y,p);p.setTextAlign(Paint.Align.LEFT);
+        }
+        private void pen(Canvas c,int color,float room,float x,float y,Paint.Align align){float size=evenSize(station,dp(14));write(c,station.name,font(station),color,size,size*.55f,room,x,y,align);}
+        private void note(Canvas c,int color,float room,float x,float y,Paint.Align align){write(c,note,small,color,dp(7),dp(6),room,x,y,align);}
+        private void upright(Canvas c,String text,int color,float size,float x,float h){c.save();c.rotate(-90,x,h/2);p.setLetterSpacing(.04f);write(c,text,bold,color,size,dp(5),h-dp(4),x,h/2+size*.35f,Paint.Align.CENTER);p.setLetterSpacing(0);c.restore();}
+        private String number(){return String.format(Locale.US,"%02d",at+1);}
+
+        private void drawStripes(Canvas c,float w,float h){fill(c,CREAM,0,0,w,h);fill(c,BLACK,0,0,dp(16),h);fill(c,BLACK,w-dp(16),0,w,h);
+            for(float l:new float[]{dp(16),w-dp(96)}){fill(c,RED,l,h*.22f,l+dp(80),h*.42f);fill(c,AMBER,l,h*.42f,l+dp(80),h*.62f);fill(c,YELLOW,l,h*.62f,l+dp(80),h*.82f);}
+            note(c,RED,w-dp(210),w/2,dp(9),Paint.Align.CENTER);pen(c,BLACK,w-dp(206),w/2,h*.74f,Paint.Align.CENTER);}
+        private void drawBlack(Canvas c,float w,float h){fill(c,BLACK,0,0,w,h);fill(c,RED,dp(3),0,dp(9),h);fill(c,CREAM,dp(9),0,dp(12),h);upright(c,"FM",CREAM,dp(13),dp(30),h);
+            fill(c,CREAM,dp(52),dp(5),w-dp(66),h-dp(5));p.setStrokeWidth(1);p.setColor(LINE);for(int i=1;i<4;i++)c.drawLine(dp(60),h*(.14f+i*.2f),w-dp(74),h*(.14f+i*.2f),p);
+            pen(c,BLACK,w-dp(220),dp(62),h*.64f,Paint.Align.LEFT);note(c,BLACK,dp(76),w-dp(74),h-dp(9),Paint.Align.RIGHT);
+            fill(c,CREAM,w-dp(58),0,w-dp(55),h);fill(c,RED,w-dp(50),0,w-dp(14),h);upright(c,number(),CREAM,dp(22),w-dp(32),h);fill(c,CREAM,w-dp(9),0,w-dp(6),h);}
+        private void drawRed(Canvas c,float w,float h){fill(c,RED,0,0,w,h);pen(c,CREAM,w-dp(40),w/2,h*.62f,Paint.Align.CENTER);note(c,CREAM,w-dp(40),w/2,h-dp(5),Paint.Align.CENTER);}
+        private void drawRuled(Canvas c,float w,float h){fill(c,CREAM,0,0,w,h);for(int side=0;side<2;side++){float l=side==0?0:w-dp(22),m=side==0?dp(22):w-dp(38);fill(c,RED,l,0,l+dp(22),h);fill(c,AMBER,m,0,m+dp(16),h);}
+            p.setStrokeWidth(1);p.setColor(LINE);for(int i=1;i<4;i++)c.drawLine(dp(74),h*(.12f+i*.22f),w-dp(48),h*(.12f+i*.22f),p);
+            fill(c,BLACK,dp(50),h*.5f,dp(62),h*.5f+dp(12));write(c,"A",bold,CREAM,dp(8),dp(8),dp(12),dp(56),h*.5f+dp(9),Paint.Align.CENTER);write(c,number(),bold,BLACK,dp(9),dp(9),dp(20),dp(50),h*.36f,Paint.Align.LEFT);
+            pen(c,BLACK,w-dp(210),dp(78),h*.66f,Paint.Align.LEFT);note(c,BLACK,dp(76),w-dp(50),h-dp(5),Paint.Align.RIGHT);}
+        private void drawLines(Canvas c,float w,float h){fill(c,BLACK,0,0,w,h);p.setColor(CREAM);c.drawOval(new RectF(dp(8),dp(5),dp(26),h-dp(5)),p);upright(c,number(),BLACK,dp(11),dp(17),h);fill(c,CREAM,dp(36),0,dp(42),h);fill(c,CREAM,w-dp(42),0,w-dp(36),h);
+            fill(c,CREAM,dp(60),dp(4),w-dp(60),h-dp(4));for(int i=0;i<4;i++)fill(c,RED,dp(60),h*(.5f+i*.11f),w-dp(60),h*(.5f+i*.11f)+dp(2));
+            pen(c,BLACK,w-dp(210),dp(70),h*.62f,Paint.Align.LEFT);note(c,BLACK,dp(80),w-dp(66),dp(13),Paint.Align.RIGHT);upright(c,"STEREO",CREAM,dp(8),w-dp(18),h);}
+        private void drawRedPen(Canvas c,float w,float h){fill(c,RED,0,0,w,h);fill(c,BLACK,0,dp(3),w,dp(5));fill(c,BLACK,0,h-dp(5),w,h-dp(3));p.setTextScaleX(1.15f);write(c,station.group.toUpperCase(Locale.ROOT),bold,BLACK,dp(15),dp(9),dp(120),dp(14),h*.52f,Paint.Align.LEFT);p.setTextScaleX(1);
+            write(c,"Radio "+number(),bold,BLACK,dp(9),dp(9),dp(120),dp(14),h*.8f,Paint.Align.LEFT);pen(c,BLACK,w-dp(240),dp(148),h*.62f,Paint.Align.LEFT);note(c,BLACK,dp(76),w-dp(12),h*.8f,Paint.Align.RIGHT);}
+        private void drawBands(Canvas c,float w,float h){fill(c,CREAM,0,0,w,h);int[] bands={RED,AMBER,YELLOW};for(int i=0;i<3;i++){fill(c,bands[i],i*dp(18),0,(i+1)*dp(18),h);fill(c,bands[i],w-(i+1)*dp(18),0,w-i*dp(18),h);}
+            p.setStrokeWidth(1);p.setColor(LINE);c.drawLine(dp(66),h*.68f,w-dp(66),h*.68f,p);pen(c,BLACK,w-dp(220),dp(68),h*.62f,Paint.Align.LEFT);note(c,BLACK,dp(76),w-dp(66),h-dp(4),Paint.Align.RIGHT);}
+        private void drawOnAir(Canvas c,float w,float h){fill(c,RED,0,0,w,h);fill(c,CREAM,dp(46),dp(5),w-dp(46),h-dp(5));for(int i=0;i<4;i++){fill(c,CREAM,dp(10)+i*dp(9),dp(5),dp(12)+i*dp(10),h-dp(5));fill(c,CREAM,w-dp(12)-i*dp(10),dp(5),w-dp(10)-i*dp(9),h-dp(5));}
+            p.setTextScaleX(1.15f);write(c,"ON AIR",bold,RED,dp(22),dp(12),dp(112),dp(54),h*.68f,Paint.Align.LEFT);p.setTextScaleX(1);float size=evenSize(station,dp(11));write(c,station.name,font(station),BLACK,size,size*.55f,w-dp(236),dp(180),h*.48f,Paint.Align.LEFT);note(c,BLACK,w-dp(236),dp(180),h-dp(8),Paint.Align.LEFT);}
     }
 
     private LinearLayout row() { LinearLayout v=new LinearLayout(this); v.setOrientation(LinearLayout.HORIZONTAL); return v; }
     private LinearLayout column() { LinearLayout v=new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); return v; }
-    private TextView label(String s, int sp, int color, boolean bold) {
-        TextView v=new TextView(this); v.setText(s); v.setTextSize(sp); v.setTextColor(color);
+    private TextView label(String s, int size, int color, boolean bold) {
+        TextView v=new TextView(this); v.setText(s); v.setTextSize(TypedValue.COMPLEX_UNIT_PX,dp(size)); v.setTextColor(color); v.setIncludeFontPadding(false);
         v.setGravity(Gravity.CENTER_VERTICAL); if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return v;
-    }
-    private Button navButton(String s, View.OnClickListener click) {
-        Button b=button(s, 10, WHITE, click); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(42));
-        lp.topMargin=dp(6); b.setLayoutParams(lp); return b;
-    }
-    private Button compactButton(String s, View.OnClickListener click) {
-        Button b=button(s,11,WHITE,click); b.setPadding(dp(4),0,dp(4),0); b.setBackground(panel(RAISED,LINE,0)); return b;
-    }
-    private Button roundControl(String s, View.OnClickListener click) {
-        Button b=button(s,18,WHITE,click); b.setPadding(0,0,0,0); b.setBackground(oval(RAISED,LINE)); return b;
-    }
-    private View modeButton(String text,int mode){return new ModeButtonView(this,text,mode);}
-    private ImageButton iconButton(int drawable, View.OnClickListener click, boolean blue) {
-        ImageButton b=new ImageButton(this); b.setImageResource(drawable); b.setColorFilter(blue?BLUE:Color.BLACK);
-        String description="Control";
-        if(drawable==R.drawable.ic_carbon_play||drawable==R.drawable.ic_material_play)description="Play";else if(drawable==R.drawable.ic_carbon_pause||drawable==R.drawable.ic_material_pause)description="Pause";
-        else if(drawable==R.drawable.ic_carbon_previous||drawable==R.drawable.ic_material_skip_previous)description="Previous track";else if(drawable==R.drawable.ic_carbon_next||drawable==R.drawable.ic_material_skip_next)description="Next track";
-        else if(drawable==R.drawable.ic_carbon_stop)description="Stop";else if(drawable==R.drawable.ic_carbon_playlist)description="Open playlist";
-        else if(drawable==R.drawable.ic_carbon_shuffle||drawable==R.drawable.ic_material_shuffle)description="Toggle shuffle";else if(drawable==R.drawable.ic_carbon_bluetooth||drawable==R.drawable.ic_material_bluetooth)description="Bluetooth settings";
-        else if(drawable==R.drawable.ic_carbon_add)description="Volume up";else if(drawable==R.drawable.ic_carbon_subtract)description="Volume down";
-        b.setContentDescription(description);
-        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE); b.setPadding(dp(13),dp(13),dp(13),dp(13));
-        b.setBackgroundColor(Color.TRANSPARENT); b.setElevation(0); b.setOnClickListener(click); return b;
-    }
-    private GradientDrawable oval(int fill,int stroke) {
-        GradientDrawable g=new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(fill); g.setStroke(dp(1),stroke); return g;
     }
     private FrameLayout.LayoutParams frameAt(int left,int top,int width,int height) {
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(width),dp(height)); lp.leftMargin=dp(left); lp.topMargin=dp(top); return lp;
     }
-    private LinearLayout.LayoutParams circleLp(int size,int margin) {
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(size),dp(size));lp.leftMargin=dp(margin);lp.rightMargin=dp(margin);return lp;
-    }
-    private void volumeBy(int delta) {
-        AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);
-        int max=a.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        int next=Math.max(0,Math.min(max,a.getStreamVolume(AudioManager.STREAM_MUSIC)+(delta>0?1:-1)));
-        a.setStreamVolume(AudioManager.STREAM_MUSIC,next,AudioManager.FLAG_SHOW_UI);
-    }
-    private void startWaveRefresh() { handler.removeCallbacks(waveTick); handler.post(waveTick); }
-
-    private void extractWaveform(final Track track) {
-        if(track.path.equals(waveformPath)&&waveformPeaks.length==120){if(waveform!=null)waveform.invalidate();return;}
-        waveformPath=track.path; waveformPeaks=new float[120]; if(waveform!=null)waveform.invalidate();
-        new Thread(() -> {
-            MediaExtractor ex=new MediaExtractor(); MediaCodec codec=null; ArrayList<Float> samples=new ArrayList<>();
-            try {
-                ex.setDataSource(track.path); int audio=-1; MediaFormat format=null;
-                for(int i=0;i<ex.getTrackCount();i++){MediaFormat f=ex.getTrackFormat(i);String mime=f.getString(MediaFormat.KEY_MIME);if(mime!=null&&mime.startsWith("audio/")){audio=i;format=f;break;}}
-                if(audio<0||format==null)return; ex.selectTrack(audio); String mime=format.getString(MediaFormat.KEY_MIME);
-                codec=MediaCodec.createDecoderByType(mime); codec.configure(format,null,null,0); codec.start();
-                MediaCodec.BufferInfo info=new MediaCodec.BufferInfo(); boolean inputDone=false,outputDone=false;
-                while(!outputDone){
-                    if(!inputDone){int in=codec.dequeueInputBuffer(10000);if(in>=0){ByteBuffer b=codec.getInputBuffers()[in];b.clear();int n=ex.readSampleData(b,0);if(n<0){codec.queueInputBuffer(in,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputDone=true;}else{codec.queueInputBuffer(in,0,n,ex.getSampleTime(),0);ex.advance();}}}
-                    int out=codec.dequeueOutputBuffer(info,10000);if(out>=0){ByteBuffer b=codec.getOutputBuffers()[out];b.position(info.offset);b.limit(info.offset+info.size);b.order(ByteOrder.LITTLE_ENDIAN);ShortBuffer shorts=b.asShortBuffer();long sum=0;int n=0;while(shorts.hasRemaining()){sum+=Math.abs((int)shorts.get());n++;}if(n>0)samples.add(Math.min(1f,(sum/(float)n)/12000f));codec.releaseOutputBuffer(out,false);if((info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)outputDone=true;}
-                }
-                float[] peaks=new float[120]; if(!samples.isEmpty()){for(int i=0;i<120;i++){int a=i*samples.size()/120,b=Math.max(a+1,(i+1)*samples.size()/120);float max=.06f;for(int j=a;j<b&&j<samples.size();j++)max=Math.max(max,samples.get(j));peaks[i]=max;}}
-                if(track.path.equals(waveformPath)){waveformPeaks=peaks;runOnUiThread(()->{if(waveform!=null)waveform.invalidate();});}
-            } catch(Exception ignored) {} finally {try{if(codec!=null){codec.stop();codec.release();}}catch(Exception ignored){}try{ex.release();}catch(Exception ignored){}}
-        },"CarbonWaveform").start();
-    }
-    private Button control(String s, View.OnClickListener click) { return button(s, 17, WHITE, click); }
-    private Button button(String s, int sp, int color, View.OnClickListener click) {
-        Button b=new Button(this); b.setText(s); b.setTextSize(sp); b.setTextColor(color); b.setAllCaps(false);
+    private Button button(String s, int size, int color, View.OnClickListener click) {
+        Button b=new Button(this); b.setText(s); b.setTextSize(TypedValue.COMPLEX_UNIT_PX,dp(size)); b.setTextColor(color); b.setAllCaps(false);
         b.setTypeface(Typeface.DEFAULT,Typeface.BOLD); b.setBackground(panel(RAISED,LINE,18)); b.setElevation(dp(8)); b.setOnClickListener(click); return b;
     }
     private GradientDrawable panel(int fill, int stroke, int radius) {
         GradientDrawable g=new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(radius)); g.setStroke(dp(1),stroke); return g;
     }
-    private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
-    private static String safe(String s,String fallback) { return s==null || s.trim().length()==0 || "<unknown>".equalsIgnoreCase(s)?fallback:s; }
-    private static String formatTime(long ms) { long sec=Math.max(0,ms/1000); return (sec/60)+":"+String.format(Locale.US,"%02d",sec%60); }
+    /** For lines finer than a whole unit. */
+    private float dp(float n) { return n * dp(100) / 100f; }
+    private int dp(int n) {
+        android.util.DisplayMetrics screen=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(screen);
+        return Math.round(n*Math.min(Math.max(screen.widthPixels,screen.heightPixels)/640f,Math.min(screen.widthPixels,screen.heightPixels)/360f));
+    }
 
-    private final class VerticalVolumeView extends View {
+    /** A knob of turned metal, moved with a finger; its red mark shows the volume. */
+    private final class VolumeKnob extends View {
+        private static final float FROM=135f,SWEEP=270f;           // degrees, clockwise from the right
+        private static final int DIAL=54;                         // the radius of the modern dial
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
-        VerticalVolumeView(Context c){super(c);setContentDescription("Vertical music volume control");}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,top=dp(8),bottom=getHeight()-dp(23);int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),value=audio.getStreamVolume(AudioManager.STREAM_MUSIC);float ratio=max==0?0:value/(float)max,y=bottom-(bottom-top)*ratio;p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(LINE);c.drawLine(x,top,x,bottom,p);p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(x,y,x,bottom,p);p.setStyle(Paint.Style.FILL);p.setColor(ORANGE);c.drawCircle(x,y,dp(6),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.WHITE);c.drawCircle(x,y,dp(8),p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(7));p.setTypeface(Typeface.DEFAULT_BOLD);p.setColor(WHITE);c.drawText("VOL",x,getHeight()-dp(4),p);p.setTextAlign(Paint.Align.LEFT);}
-        @Override public boolean onTouchEvent(MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE){swipeBlocked=true;float ratio=1f-Math.max(0f,Math.min(1f,(e.getY()-dp(8))/Math.max(1f,getHeight()-dp(31))));int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.round(ratio*max),0);invalidate();return true;}return e.getAction()==MotionEvent.ACTION_UP;}
-    }
-
-    private final class ModeButtonView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final String label;private final int mode;
-        ModeButtonView(Context c,String text,int value){super(c);label=text;mode=value;setContentDescription(text+" playback mode"+(playbackMode==mode?" active":""));setOnClickListener(v->selectPlaybackMode(mode));}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f;int color=playbackMode==mode?ORANGE:Color.rgb(35,35,35);p.setColor(color);p.setStrokeWidth(dp(2));p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
-            if(mode==1){c.drawCircle(x,dp(10),dp(5),p);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(x-dp(9),dp(17),x+dp(9),dp(26)),dp(4),dp(4),p);}
-            else if(mode==2){p.setStyle(Paint.Style.FILL);c.drawCircle(x,dp(13),dp(10),p);p.setColor(Color.rgb(235,232,221));c.drawCircle(x,dp(13),dp(3),p);p.setColor(color);c.drawCircle(x+dp(5),dp(9),dp(2),p);}
-            else{p.setStyle(Paint.Style.STROKE);c.drawLine(x-dp(11),dp(8),x-dp(5),dp(8),p);c.drawLine(x-dp(5),dp(8),x+dp(7),dp(20),p);c.drawLine(x+dp(7),dp(20),x+dp(11),dp(20),p);c.drawLine(x-dp(11),dp(20),x-dp(5),dp(20),p);c.drawLine(x-dp(5),dp(20),x+dp(7),dp(8),p);c.drawLine(x+dp(7),dp(8),x+dp(11),dp(8),p);p.setStyle(Paint.Style.FILL);android.graphics.Path a=new android.graphics.Path();a.moveTo(x+dp(11),dp(8));a.lineTo(x+dp(7),dp(5));a.lineTo(x+dp(7),dp(11));a.close();c.drawPath(a,p);a.reset();a.moveTo(x+dp(11),dp(20));a.lineTo(x+dp(7),dp(17));a.lineTo(x+dp(7),dp(23));a.close();c.drawPath(a,p);}
-            p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.DEFAULT);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(7));p.setColor(color);c.drawText(label,x,getHeight()-dp(3),p);p.setTextAlign(Paint.Align.LEFT);}
-    }
-
-    private final class CassetteView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final Typeface titleTypeface;private final Bitmap mechanismImage;private final Bitmap cassetteCanvas;private String track="Select a track",artist="",album="";private boolean seeking;
-        CassetteView(Context c){super(c);Typeface loaded;Bitmap image=null,canvasImage=null;try{loaded=Typeface.createFromAsset(getAssets(),"fonts/allura.ttf");}catch(RuntimeException ignored){loaded=Typeface.create("cursive",Typeface.ITALIC);}try(InputStream in=getAssets().open("images/cassette_mechanism.png")){image=BitmapFactory.decodeStream(in);}catch(Exception ignored){}try(InputStream in=getAssets().open("images/cassette_blank_canvas.png")){canvasImage=BitmapFactory.decodeStream(in);}catch(Exception ignored){}titleTypeface=loaded;mechanismImage=image;cassetteCanvas=canvasImage;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setContentDescription("Realistic audio cassette player");}
-        void setTrack(String title,String artistName,String albumName){track=title==null?"Untitled":title;artist=artistName==null?"":artistName;album=albumName==null?"":albumName;setContentDescription("Cassette playing "+track+" by "+artist+" from "+album);invalidate();}
-        @Override protected void onDraw(Canvas c){drawWhiteScratchCassette(c);}
-        private void drawWhiteScratchCassette(Canvas c){c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight();p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);if(cassetteCanvas!=null)c.drawBitmap(cassetteCanvas,null,new RectF(0,0,w,h),p);else c.drawColor(BG);
-            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(titleTypeface);p.setTextSize(dp(28));p.setColor(BLUE);c.drawText(fitText(track,p,dp(330)),w/2f,dp(63),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(Color.rgb(35,35,35));c.drawText(fitText(artist,p,dp(260)),w/2f,dp(82),p);
-            float seekLeft=w/2f-dp(150),seekRight=w/2f+dp(150),seekY=dp(245),ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(125,125,125));c.drawLine(seekLeft,seekY,seekRight,seekY,p);float seekX=seekLeft+(seekRight-seekLeft)*ratio;p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(seekLeft,seekY,seekX,seekY,p);p.setStyle(Paint.Style.FILL);c.drawCircle(seekX,seekY,dp(5),p);p.setStrokeCap(Paint.Cap.BUTT);
-        }
-        private void drawAmoledCassette(Canvas c){c.drawColor(Color.BLACK);float w=getWidth(),h=getHeight(),leftX=dp(175),discX=dp(430),cy=dp(165),leftR=dp(31),discR=Math.min(dp(112),h*.315f);p.setStyle(Paint.Style.FILL);
-            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(dp(22));p.setColor(Color.WHITE);c.drawText(fitText(track,p,dp(235)),dp(245),dp(51),p);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(9));p.setColor(Color.rgb(165,165,170));c.drawText(fitText(artist,p,dp(220)),dp(245),dp(71),p);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));p.setColor(Color.rgb(75,75,80));c.drawCircle(leftX,cy,leftR,p);p.setStrokeWidth(dp(1));for(int i=1;i<5;i++){p.setColor(Color.rgb(35+i*7,35+i*7,39+i*7));c.drawCircle(leftX,cy,leftR*i/5f,p);}float angle=player!=null?(player.getTime()%4200L)/4200f*360f:0f;p.setStrokeWidth(dp(3));p.setColor(BLUE);double la=Math.toRadians(angle);c.drawLine(leftX,cy,leftX+(float)Math.cos(la)*leftR*.82f,cy+(float)Math.sin(la)*leftR*.82f,p);
-            p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(discX,cy,discR,Color.rgb(42,42,46),Color.rgb(5,5,7),Shader.TileMode.CLAMP));c.drawCircle(discX,cy,discR,p);p.setShader(null);p.setStyle(Paint.Style.STROKE);for(int i=1;i<18;i++){p.setStrokeWidth(dp(1));p.setColor(i%3==0?Color.rgb(58,58,62):Color.rgb(31,31,34));c.drawCircle(discX,cy,discR*i/18f,p);}p.setStrokeWidth(dp(5));p.setColor(Color.rgb(45,45,50));c.drawCircle(discX,cy,discR+dp(7),p);float ratio=player!=null&&player.getLength()>0?Math.max(0f,Math.min(1f,player.getTime()/(float)player.getLength())):0f;p.setColor(BLUE);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(new RectF(discX-discR-dp(7),cy-discR-dp(7),discX+discR+dp(7),cy+discR+dp(7)),-90,ratio*360f,false,p);p.setStrokeCap(Paint.Cap.BUTT);p.setStrokeWidth(dp(4));p.setColor(Color.WHITE);double a=Math.toRadians(angle-90);c.drawLine(discX+(float)Math.cos(a)*discR*.55f,cy+(float)Math.sin(a)*discR*.55f,discX+(float)Math.cos(a)*discR*.9f,cy+(float)Math.sin(a)*discR*.9f,p);p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(18,18,20));c.drawCircle(discX,cy,dp(18),p);p.setColor(BLUE);c.drawCircle(discX,cy,dp(4),p);
-            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(8));p.setColor(Color.rgb(170,170,175));c.drawText(formatTime(player==null?0:player.getTime())+"  /  "+formatTime(player==null?0:player.getLength()),dp(246),dp(151),p);
-            android.graphics.Path base=new android.graphics.Path();base.moveTo(dp(155),h-dp(62));base.lineTo(dp(485),h-dp(62));base.lineTo(dp(510),h);base.lineTo(dp(130),h);base.close();p.setColor(Color.rgb(14,14,16));p.setShadowLayer(dp(5),0,-dp(2),0xaa000000);c.drawPath(base,p);p.clearShadowLayer();p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(16));p.setColor(Color.WHITE);c.drawText("MIXTape",w/2f,h-dp(29),p);p.setTextSize(dp(6));p.setLetterSpacing(.35f);p.setColor(BLUE);c.drawText("LAUNCHER",w/2f,h-dp(14),p);p.setLetterSpacing(0);p.setTextAlign(Paint.Align.LEFT);
-        }
-        private void drawReel(Canvas c,float x,float y,float r,float angle){p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(18,18,19));p.setShadowLayer(dp(3),0,dp(2),0x88000000);c.drawCircle(x,y,r+dp(7),p);p.clearShadowLayer();p.setShader(new RadialGradient(x-dp(5),y-dp(5),r+dp(2),Color.rgb(225,223,214),Color.rgb(55,55,56),Shader.TileMode.CLAMP));c.drawCircle(x,y,r+dp(2),p);p.setShader(null);p.setColor(Color.rgb(10,10,11));c.drawCircle(x,y,r*.67f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.SQUARE);p.setStrokeWidth(dp(5));p.setColor(Color.rgb(226,224,215));for(int i=0;i<10;i++){double q=Math.toRadians(i*36+angle);c.drawLine(x+(float)Math.cos(q)*r*.43f,y+(float)Math.sin(q)*r*.43f,x+(float)Math.cos(q)*r*.73f,y+(float)Math.sin(q)*r*.73f,p);}p.setStrokeCap(Paint.Cap.BUTT);p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(x,y,dp(8),Color.rgb(80,80,82),Color.rgb(5,5,6),Shader.TileMode.CLAMP));c.drawCircle(x,y,dp(8),p);p.setShader(null);}
-        @Override public boolean onTouchEvent(MotionEvent e){float seekLeft=getWidth()/2f-dp(150),seekRight=getWidth()/2f+dp(150),seekY=dp(245);if(e.getAction()==MotionEvent.ACTION_DOWN&&Math.abs(e.getY()-seekY)<=dp(18)&&e.getX()>=seekLeft-dp(10)&&e.getX()<=seekRight+dp(10)){seeking=true;swipeBlocked=true;}if(seeking&&(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP)){if(player!=null&&player.getLength()>0)player.setPosition(Math.max(0f,Math.min(1f,(e.getX()-seekLeft)/(seekRight-seekLeft))));invalidate();if(e.getAction()==MotionEvent.ACTION_UP)seeking=false;return true;}if(e.getAction()==MotionEvent.ACTION_CANCEL)seeking=false;return true;}
-        private void drawIvoryCassette(Canvas c){
-            float outerW=getWidth(),outerH=getHeight(),h=outerH-dp(8),w=Math.min(outerW-dp(12),h*1.58f),x0=(outerW-w)/2f;c.drawColor(BG);c.save();c.translate(x0,dp(4));float s=Math.min(w,h);
-            RectF body=new RectF(dp(3),dp(3),w-dp(3),h-dp(3));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(244,242,229),Color.rgb(211,209,196),Shader.TileMode.CLAMP));p.setShadowLayer(dp(6),0,dp(3),0x99000000);c.drawRoundRect(body,dp(8),dp(8),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(35,35,34));c.drawRoundRect(body,dp(8),dp(8),p);
-            p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(30,30,30));p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(18));c.drawText("A",dp(34),dp(34),p);
-            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(dp(22));p.setColor(Color.rgb(22,22,22));c.drawText(fitText(track,p,w-dp(120)),w/2f,dp(61),p);p.setTypeface(Typeface.create("calibri",Typeface.NORMAL));p.setTextSize(dp(8));c.drawText(fitText(artist,p,w-dp(180)),w/2f,dp(80),p);p.setTextAlign(Paint.Align.LEFT);
-            float cy=h*.49f;p.setColor(Color.rgb(30,30,30));p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(13));c.drawText("MIXTAPE",w/2f,cy+dp(57),p);p.setTextSize(dp(8));c.drawText(library.size()+" SONGS",w/2f,cy+dp(70),p);p.setTextSize(dp(6));p.setTypeface(Typeface.DEFAULT);c.drawText("TYPE IV  METAL  |  HIGH OUTPUT  |  BEATS EQ",w/2f,cy+dp(82),p);p.setTextAlign(Paint.Align.LEFT);
-            android.graphics.Path shelf=new android.graphics.Path();shelf.moveTo(w*.25f,h*.76f);shelf.lineTo(w*.75f,h*.76f);shelf.lineTo(w*.82f,h-dp(3));shelf.lineTo(w*.18f,h-dp(3));shelf.close();p.setColor(Color.rgb(232,230,217));p.setShadowLayer(dp(5),0,-dp(2),0x55000000);c.drawPath(shelf,p);p.clearShadowLayer();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.rgb(155,154,145));c.drawPath(shelf,p);p.setStyle(Paint.Style.FILL);
-            for(float x:new float[]{dp(12),w-dp(12)})for(float y:new float[]{dp(12),h-dp(12)})drawScrew(c,x,y);c.restore();
-        }
-        private void drawLegacyCassette(Canvas c){float outerW=getWidth(),outerH=getHeight(),h=outerH-dp(8),w=Math.min(outerW-dp(12),h*1.58f),x0=(outerW-w)/2f;c.drawColor(Color.rgb(12,13,15));c.save();c.translate(x0,dp(4));float s=Math.min(w,h);RectF body=new RectF(dp(3),dp(3),w-dp(3),h-dp(3));p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,0,h,Color.rgb(70,72,76),Color.rgb(20,21,24),Shader.TileMode.CLAMP));p.setShadowLayer(dp(5),0,dp(3),0x66000000);c.drawRoundRect(body,dp(7),dp(7),p);p.clearShadowLayer();p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(8,8,10));c.drawRoundRect(body,dp(7),dp(7),p);
-            RectF label=new RectF(dp(18),dp(16),w-dp(18),h*.31f);p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(245,241,229));p.setShadowLayer(dp(2),0,dp(1),0x88000000);c.drawRoundRect(label,dp(3),dp(3),p);p.clearShadowLayer();float brandRight=label.left+dp(82),textLeft=brandRight+dp(12),textRight=label.right-dp(12);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(getResources().getDisplayMetrics().density*9f);p.setColor(PINK);String albumBrand=album.length()==0?"UNKNOWN ALBUM":album;int albumCut=Math.max(1,p.breakText(albumBrand,true,dp(68),null));String albumLine1=albumBrand.substring(0,albumCut).trim(),albumLine2=albumCut<albumBrand.length()?fitText(albumBrand.substring(albumCut).trim(),p,dp(68)):"";c.drawText(albumLine1,label.left+dp(8),label.top+dp(25),p);if(albumLine2.length()>0)c.drawText(albumLine2,label.left+dp(8),label.top+dp(42),p);p.setStrokeWidth(dp(1));c.drawLine(textLeft,label.top+dp(30),textRight,label.top+dp(30),p);c.drawLine(textLeft,label.top+dp(52),textRight,label.top+dp(52),p);p.setTypeface(Typeface.create("cursive",Typeface.ITALIC));p.setTextSize(getResources().getDisplayMetrics().density*12f);p.setColor(BLUE);String shown=fitText(track,p,textRight-textLeft);c.drawText(shown,textLeft,label.top+dp(27),p);p.setTypeface(Typeface.create("calibri",Typeface.BOLD));p.setTextSize(getResources().getDisplayMetrics().density*7.5f);p.setColor(Color.rgb(45,45,45));String detail=fitText(artist,p,textRight-textLeft-dp(90));c.drawText(detail,textLeft,label.top+dp(48),p);p.setTextSize(getResources().getDisplayMetrics().density*7f);p.setColor(PINK);p.setTextAlign(Paint.Align.RIGHT);c.drawText(library.size()+" TRACKS",textRight,label.top+dp(48),p);p.setTextAlign(Paint.Align.LEFT);p.setColor(PINK);c.drawRect(label.left,label.bottom-dp(18),label.right,label.bottom,p);
-            RectF window=new RectF(dp(28),h*.36f,w-dp(28),h*.72f);p.setShader(new LinearGradient(0,window.top,0,window.bottom,Color.rgb(18,19,22),Color.rgb(4,4,5),Shader.TileMode.CLAMP));c.drawRoundRect(window,dp(4),dp(4),p);p.setShader(null);float cy=window.centerY(),r=s*.115f,left=w*.32f,right=w*.68f;p.setColor(Color.rgb(80,42,34));c.drawCircle(left,cy,r*1.42f,p);c.drawCircle(right,cy,r*1.42f,p);p.setColor(Color.rgb(28,12,10));c.drawRect(left,cy-r*.7f,right,cy+r*.7f,p);drawReel(c,left,cy,r);drawReel(c,right,cy,r);
-            RectF lower=new RectF(w*.22f,h*.77f,w*.78f,h*.91f);p.setColor(Color.rgb(38,39,43));c.drawRoundRect(lower,dp(2),dp(2),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.rgb(120,122,126));c.drawRoundRect(lower,dp(2),dp(2),p);p.setStyle(Paint.Style.FILL);for(float x:new float[]{dp(11),w-dp(11)})for(float y:new float[]{dp(11),h-dp(11)})drawScrew(c,x,y);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(6));p.setColor(Color.rgb(205,205,205));c.drawText("C60  HIGH OUTPUT",dp(20),h*.95f,p);c.restore();
-        }
-        private void drawReel(Canvas c,float x,float y,float r){p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(x,y,r,Color.WHITE,Color.rgb(105,108,112),Shader.TileMode.CLAMP));c.drawCircle(x,y,r,p);p.setShader(null);p.setColor(Color.rgb(14,14,16));c.drawCircle(x,y,r*.72f,p);p.setColor(Color.rgb(205,208,210));c.drawCircle(x,y,r*.43f,p);float a=player!=null&&player.isPlaying()?(System.currentTimeMillis()%1600)/1600f*360f:0;p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));p.setColor(Color.rgb(20,20,22));for(int i=0;i<6;i++){double q=Math.toRadians(a+i*60);c.drawLine(x+(float)Math.cos(q)*r*.45f,y+(float)Math.sin(q)*r*.45f,x+(float)Math.cos(q)*r*.68f,y+(float)Math.sin(q)*r*.68f,p);}p.setStyle(Paint.Style.FILL);p.setColor(BLUE);c.drawCircle(x,y,dp(2),p);}
-        private void drawScrew(Canvas c,float x,float y){p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(x,y,dp(5),Color.rgb(150,152,156),Color.rgb(20,20,22),Shader.TileMode.CLAMP));c.drawCircle(x,y,dp(5),p);p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.BLACK);c.drawLine(x-dp(3),y,x+dp(3),y,p);c.drawLine(x,y-dp(3),x,y+dp(3),p);}
-        private String fitText(String value,Paint paint,float max){String s=value==null?"":value;while(s.length()>4&&paint.measureText(s)>max)s=s.substring(0,s.length()-2);return s.equals(value)?s:s+"...";}
-    }
-
-    private final class ProEqBankView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final float[] gains;private int active=-1;private float preamp;
-        ProEqBankView(Context c){super(c);if(equalizer==null)equalizer=MediaPlayer.Equalizer.create();int n=Math.min(10,MediaPlayer.Equalizer.getBandCount());gains=new float[n];for(int i=0;i<n;i++)gains[i]=equalizer.getAmp(i);preamp=equalizer.getPreAmp();setBackgroundColor(BG);setContentDescription(activeCustom>=0?"Editable professional ten band equalizer":"Locked factory equalizer preset. Select a custom slot to edit.");}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),top=dp(35),bottom=h-dp(39),column=w/Math.max(1,gains.length);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);
-            p.setColor(Color.rgb(45,45,50));p.setStrokeWidth(dp(1));float zero=(top+bottom)/2f;c.drawLine(0,zero,w,zero,p);p.setTextSize(dp(4));p.setColor(MUTED);p.setTextAlign(Paint.Align.LEFT);c.drawText("+12",0,top+dp(2),p);c.drawText("0",0,zero+dp(2),p);c.drawText("−12",0,bottom+dp(2),p);
-            for(int i=0;i<gains.length;i++){float x=column*(i+.5f),gain=Math.max(-12f,Math.min(12f,gains[i])),y=bottom-(gain+12f)/24f*(bottom-top);p.setStrokeWidth(dp(2));p.setColor(LINE);c.drawLine(x,top,x,bottom,p);for(int t=0;t<5;t++){float ty=top+(bottom-top)*t/4f;p.setStrokeWidth(dp(1));c.drawLine(x-dp(3),ty,x+dp(3),ty,p);}p.setStrokeWidth(dp(3));p.setColor(ORANGE);c.drawLine(x,zero,x,y,p);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,dp(6),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(SURFACE);c.drawCircle(x,y,dp(8),p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(6));p.setColor(WHITE);c.drawText(String.format(Locale.US,"%+.1f",gain),x,dp(18),p);p.setTextSize(dp(5));p.setColor(MUTED);c.drawText(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(i)),x,h-dp(18),p);}
-            p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(dp(5));p.setColor(MUTED);c.drawText(String.format(Locale.US,"PREAMP %+.1f dB",preamp),w-dp(2),h-dp(3),p);p.setTextAlign(Paint.Align.LEFT);
-        }
-        @Override public boolean onTouchEvent(MotionEvent e){if(activeCustom<0)return false;if(e.getAction()==MotionEvent.ACTION_DOWN){swipeBlocked=true;active=Math.max(0,Math.min(gains.length-1,(int)(e.getX()/(getWidth()/(float)gains.length))));setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_MOVE&&active>=0){setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){active=-1;return true;}return true;}
-        private void setGain(float touchY){if(active<0||activeCustom<0)return;float top=dp(35),bottom=getHeight()-dp(39);float gain=12f-(touchY-top)/Math.max(1f,bottom-top)*24f;gain=Math.round(Math.max(-12f,Math.min(12f,gain))*2f)/2f;gains[active]=gain;equalizer.setAmp(active,gain);float max=0;for(float g:gains)max=Math.max(max,g);preamp=-Math.max(0f,max-1.5f);equalizer.setPreAmp(preamp);android.content.SharedPreferences.Editor edit=getSharedPreferences("mixtape_eq",MODE_PRIVATE).edit();for(int i=0;i<gains.length;i++)edit.putFloat("custom_"+activeCustom+"_band_"+i,gains[i]);edit.putFloat("custom_"+activeCustom+"_preamp",preamp).apply();if(eqEnabled)player.setEqualizer(equalizer);setContentDescription(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(active))+" at "+String.format(Locale.US,"%+.1f decibels",gain));invalidate();}
-    }
-
-    private final class ToneCurveView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final float[] values=new float[4];private int active=-1;
-        private final String[] left={"WARM","DEEP","VOCAL","SOFT"},right={"DEFINED","PUNCHY","SPACIOUS","BRIGHT"},range={"31–125 Hz","250–500 Hz","1–4 kHz","8–16 kHz"};
-        ToneCurveView(Context c){super(c);setContentDescription("Four-band sound character equalizer");setBackgroundColor(Color.rgb(238,237,232));int bands=MediaPlayer.Equalizer.getBandCount();for(int row=0;row<4;row++){int a=row==0?0:row==1?2:row==2?4:7,b=row==0?2:row==1?4:row==2?7:bands;float sum=0;int n=0;for(int i=a;i<b&&i<bands;i++){sum+=equalizer==null?0:equalizer.getAmp(i);n++;}values[row]=Math.max(.08f,Math.min(.92f,.5f+(n==0?0:sum/n)/24f));}}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),x1=dp(92),x2=w-dp(102);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(7));
-            android.graphics.Path ribbon=new android.graphics.Path();for(int i=0;i<4;i++){float y=dp(30)+i*(h-dp(48))/3f,x=x1+(x2-x1)*values[i];if(i==0)ribbon.moveTo(x,y);else ribbon.lineTo(x,y);}p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(18));p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setColor(Color.WHITE);p.setShadowLayer(dp(5),0,dp(2),0x22000000);c.drawPath(ribbon,p);p.clearShadowLayer();p.setStrokeCap(Paint.Cap.BUTT);p.setStyle(Paint.Style.FILL);
-            for(int i=0;i<4;i++){float y=dp(30)+i*(h-dp(48))/3f;p.setColor(Color.rgb(45,45,45));p.setStrokeWidth(dp(1));c.drawLine(x1,y,x2,y,p);for(int j=0;j<5;j++){float tx=x1+(x2-x1)*j/4f;c.drawCircle(tx,y,dp(j==2?2:1),p);}float x=x1+(x2-x1)*values[i];p.setColor(BLUE);c.drawCircle(x,y,dp(7),p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(Color.WHITE);c.drawCircle(x,y,dp(9),p);p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(30,30,30));p.setTextAlign(Paint.Align.LEFT);c.drawText(left[i],dp(2),y+dp(2),p);p.setTextAlign(Paint.Align.RIGHT);c.drawText(right[i],w-dp(2),y+dp(2),p);p.setTextSize(dp(5));p.setColor(Color.rgb(85,85,82));p.setTextAlign(Paint.Align.CENTER);c.drawText(range[i]+"   "+String.format(Locale.US,"%+.1f dB",(values[i]-.5f)*24f),w/2f,y-dp(7),p);p.setTextSize(dp(4));c.drawText("−12                         0                        +12",w/2f,y+dp(12),p);p.setTextSize(dp(7));}p.setTextAlign(Paint.Align.LEFT);
-        }
-        @Override public boolean onTouchEvent(MotionEvent e){float h=getHeight();if(e.getAction()==MotionEvent.ACTION_DOWN){swipeBlocked=true;active=Math.max(0,Math.min(3,Math.round((e.getY()-dp(30))/((h-dp(48))/3f))));update(e.getX());return true;}if(e.getAction()==MotionEvent.ACTION_MOVE&&active>=0){update(e.getX());return true;}if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){active=-1;return true;}return true;}
-        private void update(float touchX){if(active<0)return;if(equalizer==null)equalizer=MediaPlayer.Equalizer.create();float x1=dp(92),x2=getWidth()-dp(102);values[active]=Math.max(0f,Math.min(1f,(touchX-x1)/(x2-x1)));float gain=(values[active]-.5f)*24f;int bands=MediaPlayer.Equalizer.getBandCount(),a=active==0?0:active==1?2:active==2?4:7,b=active==0?2:active==1?4:active==2?7:bands;for(int i=a;i<b&&i<bands;i++)equalizer.setAmp(i,gain);float maxGain=0;for(int i=0;i<bands;i++)maxGain=Math.max(maxGain,equalizer.getAmp(i));equalizer.setPreAmp(-Math.max(0f,maxGain-1.5f));eqProfile="CUSTOM";if(eqEnabled)player.setEqualizer(equalizer);invalidate();}
-    }
-
-    private final class InlaySpineView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        InlaySpineView(Context c){super(c);setContentDescription("MIXTAPE cassette library catalog spine");}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();p.setColor(Color.rgb(70,70,75));p.setStrokeWidth(dp(1));c.drawLine(dp(3),0,dp(3),h,p);
-            c.save();c.rotate(-90,w/2f,h/2f);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(8));p.setTextAlign(Paint.Align.CENTER);p.setColor(Color.WHITE);c.drawText("MIXTAPE LAUNCHER  •  SONG CATALOG",w/2f,h/2f-dp(8),p);c.restore();
-            p.setColor(Color.rgb(105,105,110));float top=h-dp(82);for(int i=0;i<18;i++){float x=dp(10)+i*dp(1);float thick=(i%4==0||i%7==0)?dp(2):dp(1);p.setStrokeWidth(thick);c.drawLine(x,top,x,h-dp(8),p);}p.setColor(MUTED);p.setTextSize(dp(5));p.setTextAlign(Paint.Align.CENTER);c.drawText("0 21400 01332 8",w/2f,h-dp(2),p);p.setTextAlign(Paint.Align.LEFT);
-        }
-    }
-
-    private final class RetroVuMeterView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private float shown=.02f,peakHold=.02f;private long peakAt;
-        RetroVuMeterView(Context c){super(c);setContentDescription("Live retro amplifier VU meter");setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-        @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();
-            p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(238,237,232));c.drawRect(0,0,w,h,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(Color.rgb(175,175,170));c.drawRect(dp(1),dp(1),w-dp(1),h-dp(1),p);p.setStyle(Paint.Style.FILL);
-            RectF face=new RectF(dp(7),dp(8),w-dp(7),h-dp(8));p.setColor(Color.rgb(238,237,232));c.drawRect(face,p);
-            float raw=.01f;if(player!=null&&player.isPlaying()&&waveformPeaks.length>0){int i=Math.max(0,Math.min(waveformPeaks.length-1,(int)(player.getPosition()*(waveformPeaks.length-1))));for(int j=Math.max(0,i-2);j<=Math.min(waveformPeaks.length-1,i+2);j++)raw=Math.max(raw,waveformPeaks[j]);raw=Math.min(1f,raw*1.12f);}shown+= (raw-shown)*(raw>shown?.58f:.075f);long now=System.currentTimeMillis();if(shown>=peakHold){peakHold=shown;peakAt=now;}else if(now-peakAt>900)peakHold=Math.max(shown,peakHold-.018f);
-            float pivotX=w/2f,pivotY=h-dp(27),length=h-dp(69);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(5));String[] marks={"-20","-10","-7","-3","0","+3"};
-            for(int i=0;i<11;i++){float x=dp(12)+(w-dp(24))*i/10f,top=dp(38);boolean major=i%2==0;p.setColor(i>8?BLUE:Color.rgb(45,45,45));p.setStrokeWidth(major?dp(2):dp(1));c.drawLine(x,top,x,top+dp(major?10:6),p);if(major){p.setTextSize(dp(4));c.drawText(marks[i/2],x,top-dp(4),p);}}
-            double angle=Math.toRadians(-12+shown*24);float tipX=pivotX+(float)Math.sin(angle)*length,tipY=pivotY-(float)Math.cos(angle)*length;p.setColor(BLUE);p.setStrokeWidth(dp(2));c.drawLine(pivotX,pivotY,tipX,tipY,p);double peakAngle=Math.toRadians(-12+peakHold*24);float px=pivotX+(float)Math.sin(peakAngle)*(length+dp(3)),py=pivotY-(float)Math.cos(peakAngle)*(length+dp(3));p.setColor(Color.rgb(30,30,30));p.setStrokeWidth(dp(2));c.drawCircle(px,py,dp(2),p);p.setStyle(Paint.Style.FILL);p.setColor(BLUE);c.drawCircle(pivotX,pivotY,dp(6),p);p.setColor(Color.rgb(30,30,30));c.drawCircle(pivotX,pivotY,dp(2),p);
-            float db=20f*(float)Math.log10(Math.max(.001f,shown));p.setTypeface(Typeface.DEFAULT_BOLD);p.setColor(Color.rgb(30,30,30));p.setTextSize(dp(8));c.drawText("VU",w/2f,dp(24),p);p.setTextSize(dp(6));c.drawText(String.format(Locale.US,"%+.1f dB",db),w/2f,h-dp(18),p);p.setTextSize(dp(5));p.setColor(Color.rgb(80,80,78));c.drawText("PROGRAM  •  PEAK HOLD",w/2f,h-dp(8),p);p.setTextAlign(Paint.Align.LEFT);
-        }
-    }
-
-    private final class WaveformView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean cassetteStrip,simpleProgress;
-        WaveformView(Context c){super(c);setBackgroundColor(Color.TRANSPARENT);setClickable(true);setContentDescription("Interactive track waveform. Drag to seek.");}
-        void setCassetteStrip(boolean value){cassetteStrip=value;setBackgroundColor(value?PINK:Color.TRANSPARENT);setContentDescription(value?"Cassette song scroll bar. Drag to seek.":"Interactive track waveform. Drag to seek.");}
-        void setSimpleProgress(boolean value){simpleProgress=value;if(value)setContentDescription("Track progress. Drag to seek.");}
+        private final int max=Math.max(1,audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));private float level,finger;private int set=-1;private boolean live;
+        VolumeKnob(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);refresh();}
+        private float middle(){return modern?getHeight()-dp(DIAL+GRID):dp(64);}
+        private float centre(){return modern?getWidth()-dp(DIAL+GRID):getWidth()/2f;}
+        /** Follows the volume keys of the phone. */
+        void refresh(){boolean on=radio!=null&&radio.state()==RadioService.State.PLAYING;if(on!=live){live=on;invalidate();}
+            int now=audio.getStreamVolume(AudioManager.STREAM_MUSIC);if(now==set)return;set=now;level=now/(float)max;describe();invalidate();}
+        private void describe(){setContentDescription("Volume knob, "+Math.round(100f*set/max)+" percent");}
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c); float w=getWidth(),h=getHeight(),mid=h*.5f;
-            long len=player==null?0:player.getLength(),pos=player==null?0:player.getTime();
-            float ratio=len>0?Math.max(0f,Math.min(1f,pos/(float)len)):0f;
-            if(simpleProgress){float start=dp(5),end=w-dp(5);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(2));p.setColor(Color.rgb(155,155,151));c.drawLine(start,mid,end,mid,p);float cursor=start+(end-start)*ratio;p.setColor(BLUE);p.setStrokeWidth(dp(3));c.drawLine(start,mid,cursor,mid,p);float radius=player!=null&&player.isPlaying()?3f+(float)Math.sin(System.currentTimeMillis()/130.0)*.6f:3f;c.drawCircle(cursor,mid,dp(Math.max(2,Math.round(radius))),p);p.setStrokeCap(Paint.Cap.BUTT);return;}
-            float[] peaks=waveformPeaks;p.setStrokeWidth(Math.max(dp(1),w/(peaks.length*2.5f)));
-            for(int i=0;i<peaks.length;i++){float x=dp(3)+(w-dp(6))*i/(peaks.length-1f);float amp=Math.max(dp(2),peaks[i]*(h*.43f));p.setColor(i/(float)peaks.length<=ratio?(cassetteStrip?Color.rgb(35,35,38):BLUE):(cassetteStrip?Color.WHITE:Color.rgb(170,170,170)));c.drawLine(x,mid-amp,x,mid+amp,p);}
-            p.setColor(cassetteStrip?Color.rgb(35,35,38):BLUE);p.setStrokeWidth(dp(2));float cursor=w*ratio;c.drawLine(cursor,dp(1),cursor,h-dp(1),p);if(player!=null&&player.isPlaying()){float pulse=2f+(float)Math.sin(System.currentTimeMillis()/120.0)*.7f;c.drawCircle(cursor,mid,dp(Math.max(1,Math.round(pulse))),p);}
+            if(modern){drawDial(c,centre(),middle(),dp(DIAL));drawBulb(c,(dp(GRID+84)+getWidth())/2f-dp(2),dp(GRID+42-5));return;}      // nothing but the dial
+            float x=getWidth()/2f,y=middle(),r=dp(46);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.BUTT);p.setStrokeWidth(dp(1));p.setColor(INK);
+            for(int i=0;i<=10;i++){c.save();c.rotate(FROM+SWEEP*i/10,x,y);c.drawLine(x+dp(52),y,x+dp(i%5==0?59:56),y,p);c.restore();}
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(22,21,20));p.setShadowLayer(dp(7),dp(1),dp(5),shadow(150,40,30,18));c.drawCircle(x,y,r,p);p.clearShadowLayer();      // the black skirt
+            if(black){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2.6f));p.setColor(Color.rgb(46,46,48));for(int i=0;i<48;i++){c.save();c.rotate(i*7.5f,x,y);c.drawLine(x+r-dp(5),y,x+r-dp(1),y,p);c.restore();}p.setStyle(Paint.Style.FILL);}      // the ribs to grip
+            int dull=metal(136,131,124),lit=metal(226,221,212),mid=metal(172,166,157);                                   // the turned metal
+            p.setShader(black?new android.graphics.LinearGradient(0,y-r,0,y+r,Color.rgb(48,48,50),Color.rgb(33,33,34),android.graphics.Shader.TileMode.CLAMP):new android.graphics.SweepGradient(x,y,new int[]{mid,dull,mid,lit,mid,dull,mid,lit,mid},null));c.drawCircle(x,y,r-dp(5),p);p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(shine(120));c.drawCircle(x,y,r-dp(5.5f),p);
+            c.save();c.rotate(FROM+SWEEP*level,x,y);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(dp(3));p.setColor(LED);c.drawLine(x+r-dp(18),y,x+r-dp(9),y,p);c.restore();
+            p.setStyle(Paint.Style.FILL);p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);p.setColor(INK);p.setTextSize(dp(7));c.drawText("MIN",x-dp(50),y+dp(54),p);c.drawText("MAX",x+dp(50),y+dp(54),p);p.setTextSize(dp(9));c.drawText("VOLUME",x,y+dp(66),p);drawBulb(c,getWidth()-dp(14),dp(8));p.setTextAlign(Paint.Align.LEFT);
+        }
+        /** The red bulb below the display, lit while a station plays; the modern skin has a flat dot. */
+        private void drawBulb(Canvas c,float x,float y){
+            p.setStyle(Paint.Style.FILL);p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);
+            if(modern){p.setColor(live?LED:Color.rgb(184,184,184));c.drawCircle(x,y,dp(3.6f),p);p.setColor(INK);p.setTextSize(dp(7));c.drawText("LIVE",x,y+dp(12),p);return;}
+            p.setColor(Color.rgb(14,14,15));c.drawCircle(x,y,dp(4.2f),p);
+            if(live)p.setShadowLayer(dp(5),0,0,Color.rgb(255,50,30));p.setColor(live?Color.rgb(255,52,34):Color.rgb(84,26,21));c.drawCircle(x,y,dp(3),p);p.clearShadowLayer();
+            p.setColor(Color.argb(live?210:60,255,214,204));c.drawCircle(x-dp(1),y-dp(1),dp(.9f),p);
+            p.setColor(INK);p.setTextSize(dp(7));c.drawText("LIVE",x,y+dp(12),p);
         }
         @Override public boolean onTouchEvent(MotionEvent e){
-            if(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP){long len=player==null?0:player.getLength();if(len>0){float ratio=Math.max(0f,Math.min(1f,e.getX()/Math.max(1f,getWidth())));player.setPosition(ratio);invalidate();}return true;}return super.onTouchEvent(e);
+            int what=e.getActionMasked();if(modern&&what==MotionEvent.ACTION_DOWN&&Math.hypot(e.getX()-centre(),e.getY()-middle())>dp(DIAL+8))return false;      // on the card beside the dial
+            if(what!=MotionEvent.ACTION_DOWN&&what!=MotionEvent.ACTION_MOVE)return true;swipeBlocked=true;
+            float angle=(float)Math.toDegrees(Math.atan2(e.getY()-middle(),e.getX()-centre()));
+            if(what==MotionEvent.ACTION_MOVE){             // turned by as much as the finger went round, so that a touch alone changes nothing
+                float by=angle-finger;if(by>180)by-=360;else if(by<-180)by+=360;level=Math.max(0f,Math.min(1f,level+by/SWEEP));int wanted=Math.round(level*max);
+                if(wanted!=set){audio.setStreamVolume(AudioManager.STREAM_MUSIC,wanted,0);set=wanted;describe();clicks.play(Clicks.TICK);}
+                invalidate();
+            }
+            finger=angle;return true;
+        }
+        /** A flat white dial with a ring of dots, black up to the volume, where a red one stands. */
+        private void drawDial(Canvas c,float x,float y,float r){
+            p.setStyle(Paint.Style.FILL);p.setColor(gap(0,0,0));c.drawCircle(x,y,r,p);p.setColor(CARD);c.drawCircle(x,y,r-dp(.6f),p);
+            int dots=36,at=Math.round(level*dots);
+            for(int i=0;i<=dots;i++){c.save();c.rotate(FROM+SWEEP*i/dots,x,y);p.setColor(i==at?LED:i<at?INK:Color.rgb(204,204,204));c.drawCircle(x+r-dp(9),y,dp(i==at?3.2f:1.5f),p);c.restore();}
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(.6f)));p.setColor(Color.rgb(204,204,204));c.drawCircle(x,y,r*.62f,p);p.setStyle(Paint.Style.FILL);
         }
     }
+
+    private String fitText(String value,Paint paint,float max){String s=value==null?"":value;while(s.length()>4&&paint.measureText(s)>max)s=s.substring(0,s.length()-2);return s.equals(value)?s:s+"...";}
+    /**
+     * The window above the deck with the station, the song and its artist, in glowing pixels, alike for every station. The name of
+     * the station is typed in; the song comes in from the right, stands to be read, leaves to the left and comes again.
+     */
+    private final class SongDisplay extends View {
+        private static final int ENTER=0,STAND=1,RUN=2,END=3,LEAVE=4;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** What is on the screen, and what follows when it has left: station, place, song, artist. */
+        private String[] shown={"","","",""},next=shown;private boolean plain,nextPlain;
+        private int phase=LEAVE;private long phaseAt,typedAt,last;
+        /** How far both lines are from their place, and how far a long title has run. */
+        private float slide=-10000,run;
+        SongDisplay(Context c){super(c);setBackground(new WindowDrawable(0).round());}
+        void show(){
+            NowPlaying now=radio==null?NowPlaying.NOTHING:radio.nowPlaying();Station one=radio==null?null:radio.station();RadioService.State state=radio==null?RadioService.State.STOPPED:radio.state();
+            String song,below="";nextPlain=false;
+            if(now.isSong()){song=now.title;below=now.artist;}
+            else if(!now.programme.isEmpty()){song=now.programme;below="PROGRAMME";}
+            else{nextPlain=true;
+                if(state==RadioService.State.STOPPED||one==null)song="TAP THE CASSETTE FOR STATIONS  •  SWIPE IT UP FOR THE NEXT";
+                else if(state==RadioService.State.PLAYING)song=one.songs?"NO SONG NAME AT THE MOMENT":"THIS STATION SENDS NO SONG NAMES";
+                else song=state==RadioService.State.CONNECTING?"TUNING IN":radio.statusText();}
+            if(flag!=null)flag.show(one==null?"":one.place);
+            next=new String[]{one==null?"MIXTape":one.name,one==null?"":one.group+"  •  "+one.place,song,below};
+            if(!next[0].equals(shown[0])){shown=new String[]{next[0],next[1],shown[2],shown[3]};typedAt=android.os.SystemClock.uptimeMillis();}
+            if(!next[2].equals(shown[2])||!next[3].equals(shown[3]))go(LEAVE);
+            setContentDescription(next[0]+": "+song+(below.isEmpty()?"":", "+below));invalidate();
+        }
+        private void go(int to){phase=to;phaseAt=android.os.SystemClock.uptimeMillis();}
+        /** Moves the text on by the time that has passed; false while it stands still. */
+        private boolean move(float w,float over){
+            long now=android.os.SystemClock.uptimeMillis(),stood=now-phaseAt;float step=last==0?0:Math.min(60,now-last)/1000f;last=now;
+            if(phase==ENTER){slide=Math.max(0,slide-step*dp(620));if(slide==0)go(STAND);}
+            else if(phase==STAND){if(stood>=(over>0?1500:9000))go(over>0?RUN:LEAVE);}
+            else if(phase==RUN){run=Math.min(over,run+step*dp(60));if(run==over)go(END);}
+            else if(phase==END){if(stood>=2000)go(LEAVE);}
+            else{slide-=step*dp(620);if(slide<=-w){shown=next;plain=nextPlain;slide=w;run=0;go(ENTER);}}
+            return phase!=STAND&&phase!=END;
+        }
+        /** The smaller writing, which is too small for dots. */
+        private void small(float size){p.setTypeface(modern?engraved:pixels);p.setTextSize(dp(modern?size*.7f:size));}
+        private void large(float size){p.setTypeface(pixels);p.setTextSize(dp(size));}
+        @Override protected void onDraw(Canvas c){
+            float w=getWidth(),side=dp(modern?28:12),room=w-2*side,dot=dp(1.7f);p.setColor(GLOW);
+            small(13);p.setTextAlign(Paint.Align.RIGHT);float far=wide(p,shown[1]);
+            int letters=(int)((android.os.SystemClock.uptimeMillis()-typedAt)/45);boolean typing=letters<shown[0].length()+6;if(!typing)write(c,p,shown[1],w-side,dp(20));
+            large(18);p.setTextAlign(Paint.Align.LEFT);String name=fit(p,shown[0],room-far-dp(14)),typed=name.substring(0,Math.min(letters,name.length()));write(c,p,typed,side,dp(20.5f));
+            if(typing){float at=side+wide(p,typed);c.drawRect(at+dp(1),dp(9),at+dp(7),dp(21),p);}
+            p.setAlpha(70);c.drawRect(side,dp(26.5f),w-side,dp(27.1f),p);p.setAlpha(255);
+            p.setTextSize(dp(plain?18:27));boolean moving=move(w,wide(p,shown[2])-room);
+            p.setTextSize(dp(plain?18:27));float wide=wide(p,shown[2]),x=(wide<=room?(w-wide)/2:side)+Math.round((slide-run)/dot)*dot;      // from dot to dot
+            c.save();c.clipRect(side,0,w-side,getHeight());
+            if(plain)p.setAlpha(170);p.setShadowLayer(dp(4),0,0,Color.argb(modern?0:170,Color.red(GLOW),Color.green(GLOW),Color.blue(GLOW)));write(c,p,shown[2],x,dp(shown[3].isEmpty()?51:47));p.clearShadowLayer();p.setAlpha(255);
+            small(15);p.setTextAlign(Paint.Align.CENTER);write(c,p,fit(p,shown[3],room),w/2+Math.round(slide/dot)*dot,dp(62));c.restore();dim(c,this,p);
+            if(moving||typing)postInvalidateOnAnimation();else postInvalidateDelayed(200);
+        }
+    }
+    /** The window of the modern deck in a card of this size; its round ends lie GRID outside the tapes. Below it are the name and the holes. */
+    private RectF modernWindow(float wide,float high){return new RectF(dp(36),dp(36),wide-dp(36),high-dp(24)-Dots.HIGH*Math.round(dp(3f))-dp(36));}
+    /** The country of the station as a flag in dots on a round display; only in the modern skin, at the right of the song. */
+    private final class FlagView extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private String country="";
+        FlagView(Context c){super(c);setBackground(new WindowDrawable(0).round());}
+        void show(String country){if(country.equals(this.country))return;this.country=country;setContentDescription("Country: "+country);invalidate();}
+        @Override protected void onDraw(Canvas c){
+            float gap=getWidth()*.86f/Flags.SIZE,from=(getWidth()-gap*(Flags.SIZE-1))/2;
+            for(int y=0;y<Flags.SIZE;y++)for(int x=0;x<Flags.SIZE;x++){int colour=Flags.inside(x,y)?Flags.dot(country,x,y):0;if(colour==0)continue;p.setColor(colour);c.drawCircle(from+x*gap,from+y*gap,gap*.46f,p);}
+        }
+    }
+    private FlagView flag;
+
+    /** The song display and below it the door of the deck: metal over most of the cassette, with a glass window for its wheels. */
+    private final class DeckDoor extends FrameLayout {
+        private static final float LEFT=133.5f,TOP=108,WIDE=372.5f,HIGH=118.8f;      // the window of the cassette with its wheels, in 640ths of the width of the cassette
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final RectF door=new RectF(),glass=new RectF();private final android.graphics.Path pill=new android.graphics.Path();private final android.graphics.Rect whole=new android.graphics.Rect();private final GradientDrawable card=flat(36);private float scale;
+        DeckDoor(Context c){super(c);setWillNotDraw(false);}
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            int w=MeasureSpec.getSize(widthSpec),h=MeasureSpec.getSize(heightSpec);setMeasuredDimension(w,h);
+            if(modern){             // all on the grid; the cassette is as large as the card and shows through the pill
+                door.set(dp(GRID),dp(2*GRID+72),w,h-dp(GRID));glass.set(modernWindow(door.width(),door.height()));glass.offset(door.left,door.top);pill.reset();pill.addRoundRect(glass,glass.height()/2,glass.height()/2,android.graphics.Path.Direction.CW);
+                getChildAt(0).measure(MeasureSpec.makeMeasureSpec(Math.round(door.width()),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.round(door.height()),MeasureSpec.EXACTLY));getChildAt(1).measure(MeasureSpec.makeMeasureSpec(Math.round(door.width())-dp(72+GRID),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(dp(72),MeasureSpec.EXACTLY));int round=MeasureSpec.makeMeasureSpec(dp(72),MeasureSpec.EXACTLY);getChildAt(2).measure(round,round);return;}
+            float top=dp(92),bottom=h-dp(22);
+            scale=Math.min((w-dp(82))/424f,(bottom-top-dp(78))/152f);float half=WIDE*scale/2,side=Math.min(w/2f-dp(11),212*(h-dp(181))/152f+dp(30)),x=(w+dp(2))/2f,y=top+(bottom-top-dp(42)-HIGH*scale)/2;door.set(x-side,top,x+side,bottom);glass.set(x-half,y,x+half,y+HIGH*scale);
+            int full=Math.round(640*scale);getChildAt(0).measure(MeasureSpec.makeMeasureSpec(full,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(full*942/1669,MeasureSpec.EXACTLY));
+            getChildAt(1).measure(MeasureSpec.makeMeasureSpec(Math.round(door.width()),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(dp(72),MeasureSpec.EXACTLY));
+        }
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+            View one=getChildAt(0),song=getChildAt(1);int x=Math.round(modern?door.left:glass.left-LEFT*scale),y=Math.round(modern?door.top:glass.top-TOP*scale);one.layout(x,y,x+one.getMeasuredWidth(),y+one.getMeasuredHeight());
+            x=Math.round(door.left);y=dp(modern?GRID:11);song.layout(x,y,x+song.getMeasuredWidth(),y+song.getMeasuredHeight());if(modern){x=Math.round(door.right)-dp(72);getChildAt(2).layout(x,y,x+dp(72),y+dp(72));}
+            if(plate==null||plate.getWidth()!=getWidth()||plate.getHeight()!=getHeight())drawPlate();
+        }
+        /** Only the cassette is cut off by the door; the displays are drawn last. */
+        @Override protected boolean drawChild(Canvas c,View child,long time){return child==getChildAt(0)&&super.drawChild(c,child,time);}
+        @Override protected void dispatchDraw(Canvas c){
+            p.setStyle(Paint.Style.FILL);if(modern){door.round(whole);card.setBounds(whole);card.draw(c);p.setColor(WINDOW);c.drawPath(pill,p);}
+            if(!modern){p.setColor(Color.rgb(24,23,21));c.drawRect(glass,p);}
+            c.save();if(modern)c.clipPath(pill);else c.clipRect(glass);super.dispatchDraw(c);c.restore();
+            c.drawBitmap(plate,0,0,null);for(int i=1;i<getChildCount();i++)super.drawChild(c,getChildAt(i),getDrawingTime());
+        }
+        /** The metal and the glass, drawn once and kept. */
+        private void drawPlate(){
+            android.graphics.Shader.TileMode end=android.graphics.Shader.TileMode.CLAMP;android.graphics.Path.Direction way=android.graphics.Path.Direction.CW;
+            plate=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);Canvas c=new Canvas(plate);float line=door.bottom-dp(19);
+            if(modern){             // no door, only a flat card; the holes of a loudspeaker below the wheels are on the dots of the name between them
+                float dot=Math.round(dp(3f)),wide=(7*(Dots.WIDE+1)-1)*dot,top=door.bottom-dp(24)-Dots.HIGH*dot;p.setTypeface(pixels);p.setTextSize(dot/.07f);p.setTextAlign(Paint.Align.LEFT);p.setColor(INK);
+                float left=Math.round(door.centerX()-wide/2);write(c,p,"MIXTAPE",left,top+Dots.HIGH*dot);
+                float reach=glass.height()-dp(2*GRID);for(int side=0;side<2;side++){float from=side==0?glass.left+dp(GRID):glass.right-dp(GRID)-reach,to=from+reach;
+                    for(int n=(int)Math.ceil((from-left)/dot);left+(n+1)*dot<=to+1;n++)for(int row=0;row<Dots.HIGH;row++)if((n+row&1)==0)c.drawCircle(left+(n+.5f)*dot,Math.round(top)+(row+.5f)*dot,dot*.46f,p);}
+                return;}
+            p.setShader(new android.graphics.LinearGradient(0,glass.top,0,glass.top+dp(9),Color.argb(150,0,0,0),Color.TRANSPARENT,end));c.drawRect(glass.left,glass.top,glass.right,glass.top+dp(9),p);      // the depth behind the door
+            p.setShader(new android.graphics.LinearGradient(glass.left,0,glass.left+dp(6),0,Color.argb(110,0,0,0),Color.TRANSPARENT,end));c.drawRect(glass.left,glass.top,glass.left+dp(6),glass.bottom,p);p.setShader(null);
+            c.save();c.clipRect(glass);p.setColor(Color.argb(20,255,255,255));      // light on the glass
+            for(float[] beam:new float[][]{{.10f,.26f},{.30f,.35f}}){float a=glass.left+glass.width()*beam[0],b=glass.left+glass.width()*beam[1],lean=glass.height()*.55f;android.graphics.Path light=new android.graphics.Path();light.moveTo(a+lean,glass.top);light.lineTo(b+lean,glass.top);light.lineTo(b,glass.bottom);light.lineTo(a,glass.bottom);light.close();c.drawPath(light,p);}c.restore();
+            android.graphics.Path whole=new android.graphics.Path();whole.addRoundRect(door,corner(5),corner(5),way);c.save();c.clipPath(whole,android.graphics.Region.Op.DIFFERENCE);      // its shadow, only beside the door
+            p.setColor(gap(90,78,62));p.setShadowLayer(dp(black?8:5),dp(1),dp(black?3:2),shadow(170,50,38,24));c.drawPath(whole,p);p.clearShadowLayer();c.restore();
+            android.graphics.Path metal=new android.graphics.Path(),holes=new android.graphics.Path();metal.addRoundRect(door,corner(5),corner(5),way);holes.addRoundRect(glass,dp(6),dp(6),way);metal.op(holes,android.graphics.Path.Op.DIFFERENCE);
+            p.setShader(new android.graphics.LinearGradient(door.left,door.top,door.right,door.bottom,black?new int[]{Color.rgb(35,35,36),Color.rgb(35,35,36),Color.rgb(33,33,34),Color.rgb(32,32,33),Color.rgb(30,30,31)}:new int[]{metal(196,191,182),metal(222,217,208),metal(176,171,162),metal(206,201,192),metal(160,155,147)},new float[]{0,.28f,.55f,.78f,1},end));c.drawPath(metal,p);p.setShader(null);
+            c.save();c.clipPath(metal);brush(c,door,3,16);c.restore();
+            p.setStyle(Paint.Style.STROKE);RectF edge=new RectF();
+            edge.set(door);p.setStrokeWidth(dp(1.2f));p.setColor(gap(58,53,47));c.drawRoundRect(edge,corner(5),corner(5),p);edge.inset(dp(1.4f),dp(1.4f));p.setStrokeWidth(dp(1));p.setColor(shine(170));c.drawRoundRect(edge,corner(4.4f),corner(4.4f),p);
+            edge.set(glass);edge.inset(-dp(1.6f),-dp(1.6f));p.setStrokeWidth(dp(3.4f));p.setColor(BLACK);p.setShader(new android.graphics.LinearGradient(0,edge.top,0,edge.bottom,gap(24,22,20),metal(74,69,62),end));c.drawRoundRect(edge,dp(7.6f),dp(7.6f),p);p.setShader(null);
+            edge.inset(-dp(2),-dp(2));p.setStrokeWidth(dp(.8f));p.setColor(shine(190));c.drawRoundRect(edge,dp(9.6f),dp(9.6f),p);
+            p.setStyle(Paint.Style.FILL);float y=glass.centerY();for(float x:new float[]{door.left+dp(15),door.right-dp(15)}){      // the screws that hold the glass
+                p.setColor(gap(70,65,58));c.drawCircle(x,y,dp(5.6f),p);p.setShader(new android.graphics.LinearGradient(x-dp(4),y-dp(4),x+dp(4),y+dp(4),metal(236,231,222),metal(118,112,103),end));c.drawCircle(x,y,dp(4.8f),p);p.setShader(null);p.setColor(gap(52,47,41));p.setStrokeWidth(dp(1.4f));c.drawLine(x-dp(3),y+dp(2),x+dp(3),y-dp(2),p);}
+            float lip=door.bottom-dp(38);p.setColor(gap(74,68,60));c.drawRect(door.left+dp(1),lip,door.right-dp(1),lip+dp(1),p);p.setColor(shine(190));c.drawRect(door.left+dp(1),lip+dp(1),door.right-dp(1),lip+dp(2),p);      // the lip it is opened by
+            if(black)drawPrint(c);
+            for(int side=-1;side<2;side+=2)for(int n=0;n<16;n++){float at=door.centerX()+side*(dp(78)+n*dp(7));p.setColor(gap(96,90,81));c.drawRect(at-dp(1),line-dp(9),at+dp(1),line+dp(9),p);p.setColor(shine(200));c.drawRect(at+dp(1),line-dp(9),at+dp(2),line+dp(9),p);}
+            drawName(c,line);
+        }
+        /** What is printed and moulded on the black rubber: names in white and amber, two lines along the front and ribs to grip. */
+        private void drawPrint(Canvas c){
+            p.setStyle(Paint.Style.FILL);p.setColor(LED);c.drawRect(door.left+dp(14),door.bottom-dp(5.4f),door.right-dp(14),door.bottom-dp(4.2f),p);p.setColor(REDDISH);c.drawRect(door.left+dp(14),door.bottom-dp(3.4f),door.right-dp(14),door.bottom-dp(2.6f),p);
+            p.setTypeface(engraved);p.setTextSize(dp(7.5f));p.setLetterSpacing(.16f);p.setTextAlign(Paint.Align.CENTER);p.setColor(INK);
+            String title="INTERNET RADIO CASSETTE PLAYER";float y=(door.top+glass.top)/2,half=p.measureText(title)/2+dp(8);c.drawText(title,door.centerX(),y+dp(1),p);
+            p.setColor(LED);c.drawRect(glass.left,y-dp(2),door.centerX()-half,y-dp(1.2f),p);c.drawRect(door.centerX()+half,y-dp(2),glass.right,y-dp(1.2f),p);
+            y=(glass.bottom+door.bottom-dp(38))/2+dp(4.5f);p.setTextSize(dp(6.5f));p.setLetterSpacing(.1f);p.setTextAlign(Paint.Align.LEFT);p.setColor(INK);c.drawText("10-BAND GRAPHIC EQUALIZER",glass.left,y,p);
+            p.setTextAlign(Paint.Align.RIGHT);p.setColor(LED);c.drawText("SONG TITLE DISPLAY",glass.right,y,p);p.setLetterSpacing(0);
+            for(int side=-1;side<2;side+=2)for(int n=-5;n<6;n++){if(n==0)continue;      // ribs above and below the screws
+                float x=side<0?door.left+dp(28):door.right-dp(28),at=glass.centerY()+n*dp(10.5f);RectF rib=new RectF(x-dp(17),at-dp(2.6f),x+dp(17),at+dp(2.6f));
+                p.setColor(Color.rgb(17,17,18));rib.offset(0,dp(1.3f));c.drawRoundRect(rib,dp(2.6f),dp(2.6f),p);rib.offset(0,-dp(1.3f));p.setColor(Color.rgb(47,47,49));c.drawRoundRect(rib,dp(2.6f),dp(2.6f),p);}
+        }
+        private void drawName(Canvas c,float line){
+            p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(12));p.setLetterSpacing(.18f);p.setColor(shine(170));c.drawText("MIXTAPE",door.centerX(),line+dp(5.2f),p);p.setColor(INK);c.drawText("MIXTAPE",door.centerX(),line+dp(4.4f),p);p.setLetterSpacing(0);
+        }
+    }
+
+
+    /** The fine lines of brushed metal, along its length. */
+    private void brush(Canvas c,RectF area,int lines,int strength){
+        if(black||modern){             // rubber or matte paint: a fine even grain without a direction
+            java.util.Random grain=new java.util.Random(7);int[] dots=new int[128*128];for(int i=0;i<dots.length;i++){int light=grain.nextInt(2)*255;dots[i]=Color.argb(grain.nextInt(11),light,light,light);}
+            Paint soft=new Paint();soft.setShader(new android.graphics.BitmapShader(Bitmap.createBitmap(dots,128,128,Bitmap.Config.ARGB_8888),android.graphics.Shader.TileMode.REPEAT,android.graphics.Shader.TileMode.REPEAT));c.drawRect(area,soft);return;
+        }
+        Paint p=new Paint();p.setStrokeWidth(1);java.util.Random grain=new java.util.Random(7);
+        for(float y=area.top;y<area.bottom;y+=1)for(int n=0;n<lines;n++){int light=grain.nextInt(2)*255;p.setColor(Color.argb(5+grain.nextInt(strength),light,light,light));float at=area.left+grain.nextFloat()*area.width(),half=area.width()*(.08f+.25f*grain.nextFloat());c.drawLine(at-half,y,at+half,y,p);}
+    }
+    /** The plate of brushed champagne metal behind the whole window, or the screws in the corners of a screen. */
+    private final class FrontPlate extends android.graphics.drawable.ColorDrawable {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final boolean screws;private Bitmap metal;
+        FrontPlate(boolean screws){this.screws=screws;}
+        @Override public void draw(Canvas c){
+            float w=getBounds().width(),h=getBounds().height();
+            if(!screws&&modern){p.setColor(Color.rgb(226,226,226));c.drawRect(getBounds(),p);return;}
+            if(modern)return;            // and no screws
+            if(!screws){
+                if(metal==null||metal.getWidth()!=(int)w||metal.getHeight()!=(int)h){      // drawn once and kept
+                    if(w<1||h<1)return;metal=Bitmap.createBitmap((int)w,(int)h,Bitmap.Config.ARGB_8888);Canvas m=new Canvas(metal);
+                    p.setShader(new android.graphics.LinearGradient(0,0,w,h*.6f,new int[]{metal(196,183,161),metal(228,218,200),metal(190,177,155),metal(222,211,192),metal(182,168,146)},new float[]{0,.22f,.5f,.76f,1},android.graphics.Shader.TileMode.CLAMP));m.drawRect(0,0,w,h,p);
+                    p.setShader(new android.graphics.LinearGradient(0,0,0,h,new int[]{shine(60),Color.TRANSPARENT,shadow(46,50,36,20)},null,android.graphics.Shader.TileMode.CLAMP));m.drawRect(0,0,w,h,p);p.setShader(null);
+                    brush(m,new RectF(0,0,w,h),4,14);}
+                c.drawBitmap(metal,getBounds().left,getBounds().top,null);return;}
+            float in=dp(5.5f);for(float x:new float[]{in,w-in})for(float y:new float[]{in,h-in}){
+                p.setColor(gap(52,47,41));c.drawCircle(x,y,dp(3.7f),p);p.setShader(new android.graphics.LinearGradient(x-dp(4),y-dp(4),x+dp(4),y+dp(4),metal(206,198,184),metal(92,85,76),android.graphics.Shader.TileMode.CLAMP));c.drawCircle(x,y,dp(3f),p);p.setShader(null);
+                p.setColor(gap(40,36,32));p.setStrokeWidth(dp(1));c.drawLine(x-dp(1.6f),y-dp(.8f),x+dp(1.6f),y+dp(.8f),p);c.drawLine(x+dp(.8f),y-dp(1.6f),x-dp(.8f),y+dp(1.6f),p);
+            }
+        }
+        @Override public int getOpacity(){return screws?android.graphics.PixelFormat.TRANSLUCENT:android.graphics.PixelFormat.OPAQUE;}
+    }
+    /** A dark window let into the plate, behind a bevelled black frame. */
+    private final class WindowDrawable extends android.graphics.drawable.ColorDrawable {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final float inset;private boolean pill;
+        WindowDrawable(float inset){this.inset=inset;}
+        /** In the modern skin with round ends, or a circle where it is as wide as high. */
+        WindowDrawable round(){pill=true;return this;}
+        @Override public void draw(Canvas c){
+            RectF r=new RectF(getBounds());r.inset(inset,inset);if(modern){float ends=pill?r.height()/2:dp(36);p.setColor(WINDOW);c.drawRoundRect(r,ends,ends,p);return;}
+            p.setColor(shine(150));c.drawRoundRect(new RectF(r.left,r.top,r.right+dp(1),r.bottom+dp(1)),corner(4),corner(4),p);      // the light on its lower edge
+            r.right-=dp(.5f);r.bottom-=dp(.5f);p.setColor(BLACK);p.setShader(new android.graphics.LinearGradient(0,r.top,0,r.bottom,gap(30,28,26),look(Color.rgb(92,86,78),Color.rgb(22,22,23),Color.rgb(44,40,38)),android.graphics.Shader.TileMode.CLAMP));c.drawRoundRect(r,corner(4),corner(4),p);p.setShader(null);
+            r.inset(dp(3),dp(3));p.setColor(WINDOW);c.drawRoundRect(r,corner(2),corner(2),p);
+            p.setShader(new android.graphics.LinearGradient(0,r.top,0,r.top+dp(12),Color.argb(black?60:190,0,0,0),Color.TRANSPARENT,android.graphics.Shader.TileMode.CLAMP));c.save();c.clipRect(r.left,r.top,r.right,r.top+dp(12));c.drawRoundRect(r,corner(2),corner(2),p);c.restore();p.setShader(null);
+        }
+        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+    }
+
+    /**
+     * A needle meter with the state of the stream below its scale. LibVLC hands out no sound level, so the needle only plays along:
+     * it swings by chance while a station is heard, as high as the volume allows, and rests otherwise.
+     */
+    private final class NeedleMeter extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final java.util.Random chance=new java.util.Random();
+        private boolean live;private float at,aim;private long last,next;
+        NeedleMeter(Context c){super(c);setBackground(new WindowDrawable(0).round());}
+        void show(String state,boolean live){this.live=live;setContentDescription(state);invalidate();}
+        /** The angle from upright for a place on the scale, 0 to 1. */
+        private float angle(float part){return -44+88*part;}
+        @Override protected void onDraw(Canvas c){
+            long now=android.os.SystemClock.uptimeMillis();float step=last==0?0:Math.min(.1f,(now-last)/1000f);last=now;
+            if(!live)aim=0;else if(now>=next){next=now+70+chance.nextInt(110);aim=(volume==null?1:.35f+.65f*volume.level)*(.38f+.5f*chance.nextFloat());if(volume!=null&&volume.level==0)aim=0;}
+            at+=(aim-at)*Math.min(1,step*(aim>at?14:6));
+            float x=getWidth()/2f,y=dp(107),r=dp(80);
+            if(black||modern){if(modern)drawWave(c,now);else drawBars(c);if(live||at>.004f)postInvalidateDelayed(50);else last=0;return;}
+            p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.BUTT);p.setStrokeWidth(dp(1.2f));RectF round=new RectF(x-r,y-r,x+r,y+r);
+            p.setColor(CREAM);c.drawArc(round,-90+angle(0),88*.75f,false,p);p.setColor(Color.rgb(226,62,40));c.drawArc(round,-90+angle(.75f),88*.25f,false,p);
+            String[] marks={"-20","-10","-5","0","+3"};p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(7));
+            for(int i=0;i<=16;i++){c.save();c.rotate(angle(i/16f),x,y);p.setStyle(Paint.Style.STROKE);p.setColor(i>=12?Color.rgb(226,62,40):CREAM);c.drawLine(x,y-r,x,y-r-dp(i%4==0?6:3),p);
+                if(i%4==0){p.setStyle(Paint.Style.FILL);c.drawText(marks[i/4],x,y-r-dp(8),p);}c.restore();}
+            c.save();c.clipRect(0,0,getWidth(),getHeight()-dp(3.5f));c.rotate(angle(at),x,y);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.4f));p.setColor(Color.rgb(250,244,232));c.drawLine(x,y,x,y-r-dp(3),p);c.restore();
+            if(live||at>.004f)postInvalidateOnAnimation();else last=0;
+        }
+        /** The modern skin has a sound wave of dots, as much a decoration as the needle. */
+        private void drawWave(Canvas c,long now){
+            float x=getWidth()/2f,y=getHeight()/2f,gap=y*.12f,edge=y*.84f;int half=(int)((x-y*.2f)/gap);p.setStyle(Paint.Style.FILL);long beat=now/110;
+            for(int n=-half;n<=half;n++){
+                double wave=.35+.65*Math.abs(Math.sin(n*1.9+beat*2.4)*Math.cos(n*.7-beat*1.3));int high=(int)Math.round(at*wave*(1-Math.abs(n)/(half*2.3))*8);
+                for(int dot=-high;dot<=high;dot++){if(Math.hypot(Math.max(0,Math.abs(n)*gap-(x-y)),dot*gap)>edge)continue;p.setColor(mix(GLOW,WINDOW,at<=.02f?.6f:Math.min(.65f,Math.abs(dot)*.09f)));c.drawCircle(x+n*gap,y+dot*gap,gap*.34f,p);}}
+        }
+        /** The dark skin has a level meter of bars on its liquid crystal in place of the needle. */
+        private void drawBars(Canvas c){
+            float w=getWidth(),top=dp(18),row=dp(4.4f),broad=dp(17),x=w/2;p.setStyle(Paint.Style.FILL);p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(7));p.setColor(GLOW);
+            c.drawText("LEFT",x-dp(28),dp(14),p);c.drawText("RIGHT",x+dp(28),dp(14),p);p.setTextSize(dp(6));c.drawText("MAX",x,top+dp(4),p);c.drawText("MIN",x,top+10*row,p);
+            for(int side=-1;side<2;side+=2)for(int bar=0;bar<2;bar++){
+                float left=x+side*dp(28)+(bar==0?-broad-dp(1):dp(1)),level=at*(side<0?bar==0?1:.88f:bar==0?.94f:.82f);
+                for(int n=0;n<10;n++){p.setColor(mix(GLOW,WINDOW,n<Math.round(level*10)?0:.88f));c.drawRect(left,top+(9-n)*row,left+broad,top+(10-n)*row-dp(1.2f),p);}}
+            drawSigns(c,w);dim(c,this,p);
+        }
+        private void sign(boolean lit){p.setColor(mix(GLOW,WINDOW,lit?0:.88f));}
+        /** The small signs of the display at both sides of the bars; those that do not apply are left faint. */
+        private void drawSigns(Canvas c,float w){
+            boolean on=radio!=null&&radio.wanted();Station one=radio==null?null:radio.station();float x=dp(23),y=dp(21);
+            sign(true);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));c.drawRoundRect(new RectF(x-dp(11),y-dp(7),x+dp(11),y+dp(7)),dp(2),dp(2),p);      // a cassette with wheels that turn
+            float turn=live?android.os.SystemClock.uptimeMillis()%4800*.075f:0;for(int side=-1;side<2;side+=2){float at=x+side*dp(5);c.drawCircle(at,y,dp(3),p);c.save();c.rotate(-turn,at,y);for(int i=0;i<3;i++){c.drawLine(at,y,at,y-dp(3),p);c.rotate(120,at,y);}c.restore();}
+            p.setStyle(Paint.Style.FILL);sign(on);android.graphics.Path arrow=new android.graphics.Path();arrow.moveTo(x-dp(9),dp(34));arrow.lineTo(x-dp(1),dp(38.5f));arrow.lineTo(x-dp(9),dp(43));arrow.close();c.drawPath(arrow,p);      // play and stop
+            sign(!on);c.drawRect(x+dp(2),dp(35),x+dp(9),dp(42),p);
+            sign(one!=null&&one.songs);p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(5.5f));c.drawText("TITLES",x,dp(58),p);
+            x=w-dp(20.5f);sign(radio!=null&&radio.stereo());c.drawText("STEREO",x,dp(19),p);
+            sign(eqEnabled);c.drawRoundRect(new RectF(x-dp(12.5f),dp(25),x+dp(12.5f),dp(34.5f)),dp(1.5f),dp(1.5f),p);p.setColor(WINDOW);p.setTextSize(dp(5));c.drawText(eqEnabled?eqProfile.replace("CUSTOM ","CUST "):"EQ OFF",x,dp(31.6f),p);
+            sign(true);p.setTextSize(dp(16));write(c,p,one==null?"--":String.format(Locale.US,"%02d",radio.placeInGroup(one)+1),x,dp(58));      // its place in the group
+        }
+    }
+
+    /** The black well that the keys stand in, with their names engraved above it; the modern keys stand on the plate. */
+    private final class KeyBlock extends LinearLayout {
+        KeyBlock(Context c){super(c);if(modern)setPadding(0,dp(18),0,0);else setPadding(dp(3),dp(18),dp(3),dp(3));setWillNotDraw(false);}
+        PianoKey add(PianoKey key){LinearLayout.LayoutParams place=new LinearLayout.LayoutParams(0,-1,1f);if(modern)place.leftMargin=place.rightMargin=dp(2);else place.leftMargin=place.rightMargin=dp(1);addView(key,place);return key;}
+        @Override protected void onDraw(Canvas c){
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(Color.rgb(20,19,18));if(!modern)c.drawRoundRect(new RectF(0,dp(15),getWidth(),getHeight()),dp(2),dp(2),p);
+            p.setColor(INK);p.setTypeface(engraved);p.setTextSize(dp(modern?7:7.5f));p.setTextAlign(Paint.Align.CENTER);for(int i=0;i<getChildCount();i++){View key=getChildAt(i);c.drawText(((PianoKey)key).name,(key.getLeft()+key.getRight())/2f,dp(9),p);}
+        }
+    }
+    /** A metal key of a tape deck; it goes down while it is pressed or active. */
+    private final class PianoKey extends View {
+        static final int PLAY=0,STOP=1,SLIDERS=2,LIST=3;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final int sign;final String name;
+        PianoKey(Context c,int sign,String name,OnClickListener click){super(c);this.sign=sign;this.name=name;setContentDescription(name);setOnClickListener(click);setSoundEffectsEnabled(false);}
+        /** Clicks as it goes down and comes up. */
+        @Override public boolean onTouchEvent(MotionEvent e){int what=e.getActionMasked();if(what==MotionEvent.ACTION_DOWN)clicks.play(Clicks.DOWN);else if(what==MotionEvent.ACTION_UP)clicks.play(Clicks.UP);return super.onTouchEvent(e);}
+        @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
+        @Override protected void onDraw(Canvas c){
+            boolean down=isPressed()||isActivated();float w=getWidth(),h=getHeight(),lip=dp(down?4:10),top=dp(down?3:0),x=w/2,y=(top+h-lip)/2;
+            if(modern){                // a flat white circle, black while it is down and red for PLAY
+                top=lip=0;y=h/2;float round=Math.min(w,h)/2;p.setStyle(Paint.Style.FILL);p.setColor(gap(0,0,0));c.drawCircle(x,y,round,p);
+                p.setColor(down?INK:CARD);c.drawCircle(x,y,round-dp(.6f),p);c.scale(.94f,.94f,x,y);      // the sign in it
+            }else{
+            p.setStyle(Paint.Style.FILL);p.setShader(new android.graphics.LinearGradient(0,top,0,h-lip,black?(down?Color.rgb(33,33,34):Color.rgb(56,56,58)):down?metal(134,130,124):metal(188,184,177),black?(down?Color.rgb(29,29,30):Color.rgb(41,41,43)):down?metal(116,112,106):metal(152,148,141),android.graphics.Shader.TileMode.CLAMP));c.drawRoundRect(new RectF(0,top,w,h),corner(2),corner(2),p);
+            p.setShader(new android.graphics.LinearGradient(0,h-lip,0,h,metal(122,118,112),metal(66,63,59),android.graphics.Shader.TileMode.CLAMP));if(!black)c.drawRect(0,h-lip,w,h,p);p.setShader(null);      // its front edge
+            p.setColor(shine(down?60:150));if(!black){c.drawRect(dp(1),top,w-dp(1),top+dp(1),p);c.drawRect(0,h-lip,w,h-lip+dp(.7f),p);}}
+            if(black){             // a raised pad of rubber, with a bump to feel PLAY by
+                p.setColor(down?Color.rgb(35,35,36):Color.rgb(58,58,60));c.drawRoundRect(new RectF(dp(4),top+dp(4),w-dp(4),h-dp(5)),dp(6),dp(6),p);p.setColor(down?Color.rgb(31,31,32):Color.rgb(47,47,49));c.drawRoundRect(new RectF(dp(4),top+dp(5.2f),w-dp(4),h-dp(5)),dp(6),dp(6),p);
+                if(sign==PLAY){p.setColor(Color.rgb(20,20,21));c.drawCircle(x,h-dp(12)+dp(.8f),dp(2.2f),p);p.setColor(down?Color.rgb(52,52,54):Color.rgb(74,74,76));c.drawCircle(x,h-dp(12),dp(2),p);}}
+            p.setColor(black&&sign==STOP?REDDISH:sign==PLAY&&(black||!modern&&isActivated())?LED:look(Color.rgb(48,44,40),INK,!down?INK:sign==PLAY?LED:CARD));
+            if(sign==PLAY){android.graphics.Path arrow=new android.graphics.Path();arrow.moveTo(x-dp(7),y-dp(8));arrow.lineTo(x+dp(9),y);arrow.lineTo(x-dp(7),y+dp(8));arrow.close();c.drawPath(arrow,p);}
+            else if(sign==STOP)c.drawRect(x-dp(7),y-dp(7),x+dp(7),y+dp(7),p);
+            else if(sign==LIST)for(int i=-1;i<2;i++){c.drawRect(x-dp(9),y+i*dp(7)-dp(1.5f),x-dp(6),y+i*dp(7)+dp(1.5f),p);c.drawRect(x-dp(4),y+i*dp(7)-dp(1.5f),x+dp(9),y+i*dp(7)+dp(1.5f),p);}
+            else for(int i=0;i<3;i++){float at=x+(i-1)*dp(8);c.drawRect(at-dp(1),y-dp(9),at+dp(1),y+dp(9),p);float knob=y+dp(new int[]{-3,4,-1}[i]);c.drawRect(at-dp(3),knob-dp(2),at+dp(3),knob+dp(2),p);}
+        }
+    }
+
+    /** The two wheels of the cassette picture, which turn while a station is heard and stand still otherwise. */
+    private final class ReelsView extends View {
+        private static final float RADIUS=137f,LEFT=532f,RIGHT=1132.5f,MIDDLE=447.5f;   // in the picture's own pixels
+        private static final float DEGREES_PER_SECOND=75f;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);private final Bitmap picture;private final Bitmap[] wheels=new Bitmap[2];private long last;
+        ReelsView(Context c,Bitmap picture){super(c);this.picture=picture;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+            if(picture==null||w==0||h==0)return;
+            float sx=w/(float)picture.getWidth(),sy=h/(float)picture.getHeight();int size=Math.round(2*RADIUS*sx);
+            for(int i=0;i<2;i++){float x=i==0?LEFT:RIGHT;wheels[i]=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(wheels[i]);
+                android.graphics.Matrix place=new android.graphics.Matrix();place.setScale(sx,sy);place.postTranslate(size/2f-x*sx,size/2f-MIDDLE*sy);
+                android.graphics.BitmapShader shader=new android.graphics.BitmapShader(picture,android.graphics.Shader.TileMode.CLAMP,android.graphics.Shader.TileMode.CLAMP);shader.setLocalMatrix(place);
+                p.setShader(shader);c.drawCircle(size/2f,size/2f,size/2f,p);p.setShader(null);}
+        }
+        /** The wheels of the modern skin, drawn flat: a ring with six teeth in the middle of each tape. */
+        private void drawFlat(Canvas c){
+            RectF window=modernWindow(getWidth(),getHeight());float y=window.centerY(),end=window.height()/2,one=(end-dp(GRID))/52;      // a tape has a radius of 52 of these
+            for(int i=0;i<2;i++){c.save();c.translate(i==0?window.left+end:window.right-end,y);c.scale(one,one);c.rotate(-turned);
+                p.setStyle(Paint.Style.STROKE);p.setColor(Color.rgb(236,236,236));p.setStrokeWidth(10);c.drawCircle(0,0,33,p);
+                p.setStyle(Paint.Style.FILL);for(int tooth=0;tooth<6;tooth++){c.drawRect(-3.6f,-29,3.6f,-21,p);c.rotate(60);}
+                if(i==1){p.setStyle(Paint.Style.STROKE);p.setColor(LED);p.setStrokeWidth(3.4f);RectF round=new RectF(-45,-45,45,45);c.drawArc(round,0,95,false,p);c.drawArc(round,190,20,false,p);p.setStyle(Paint.Style.FILL);}
+                c.restore();}
+        }
+        @Override protected void onDraw(Canvas c){
+            if(wheels[0]==null&&!modern)return;
+            boolean turning=radio!=null&&radio.state()==RadioService.State.PLAYING;long now=android.os.SystemClock.uptimeMillis();
+            if(turning&&last>0)turned=(turned+Math.min(100,now-last)*DEGREES_PER_SECOND/1000f)%360f;last=turning?now:0;
+            if(modern){drawFlat(c);if(turning)postInvalidateOnAnimation();return;}
+            float sx=getWidth()/(float)picture.getWidth(),y=MIDDLE*getHeight()/picture.getHeight();
+            for(int i=0;i<2;i++){float x=(i==0?LEFT:RIGHT)*sx,half=wheels[i].getWidth()/2f;c.save();c.rotate(-turned,x,y);c.drawBitmap(wheels[i],x-half,y-half,p);c.restore();}
+            if(turning)postInvalidateOnAnimation();
+        }
+    }
+
+    /** One colour with some of another in it, from 0 to 1. */
+    private static int mix(int colour,int other,float part){return Color.rgb(Math.round(Color.red(colour)*(1-part)+Color.red(other)*part),Math.round(Color.green(colour)*(1-part)+Color.green(other)*part),Math.round(Color.blue(colour)*(1-part)+Color.blue(other)*part));}
+
+    /** The photographed cassette in dark grey, with the card of the station on it. Drawn in 640ths of its width. */
+    private final class CassetteView extends View {
+        private static final float LEFT=204,RIGHT=434.5f,MIDDLE=171.5f;    // the wheels
+        private final Bitmap picture;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private boolean clear;private Station station;private int card=Color.WHITE,design;
+        CassetteView(Context c){super(c);if(photo==null)try(InputStream in=getAssets().open("images/cassette_blank_canvas.png")){photo=BitmapFactory.decodeStream(in);}catch(java.io.IOException missing){}picture=photo;}
+        /** Puts in the cassette of the station. */
+        void show(){Station one=radio==null?null:radio.station();station=one;card=one==null?CREAM:one.colour;design=one==null?2:Math.max(0,radio.placeInGroup(one))%7;clear=one!=null&&one.clear;setContentDescription("Cassette, opens the stations; swipe for the next one");invalidate();}
+        /** 1/640 of the picture's width, so that the writing grows and shrinks with it. */
+        private float u(float n){return n*getWidth()/640f;}
+        /** The modern skin shows only the tapes and between them the scale in dots, without the photo. */
+        private void drawFlat(Canvas c){
+            RectF window=modernWindow(getWidth(),getHeight());float y=window.centerY(),end=window.height()/2,gap=dp(8),from=window.centerX()-8*gap,row=y+dp(12);
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(34,34,34));c.drawCircle(window.left+end,y,end-dp(GRID),p);c.drawCircle(window.right-end,y,end-dp(GRID),p);
+            for(int i=0;i<=16;i++){int high=i%8==0?4:i%4==0?2:1;p.setColor(i%4==0?GLOW:Color.rgb(140,140,140));for(int n=0;n<high;n++)c.drawCircle(from+i*gap,row-n*dp(4),dp(1.3f),p);}
+            p.setColor(GLOW);p.setTypeface(pixels);p.setTextSize(dp(18));p.setTextAlign(Paint.Align.CENTER);for(int i=0;i<3;i++)write(c,p,new String[]{"100","50","0"}[i],from+8*gap*i,row-dp(20));
+        }
+        @Override protected void onDraw(Canvas c){float w=getWidth();if(modern){drawFlat(c);return;}
+            String wanted=(station==null?"":station.url)+" "+getWidth()+" "+getHeight();if(!wanted.equals(bodyOf)){bodyOf=wanted;drawBody();}
+            c.drawBitmap(body,0,0,null);p.setStyle(Paint.Style.FILL);
+        }
+        private void drawBody(){
+            body=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);Canvas c=new Canvas(body);c.scale(getWidth()/640f,getWidth()/640f);
+            Paint q=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            android.graphics.Path shell=round(24,16,616,344,15);shell.op(round(19,235,621,305.5f,3),android.graphics.Path.Op.UNION);      // the photo without its background
+            q.setColor(clear?Color.rgb(44,43,42):BLACK);q.setShadowLayer(px(6),0,px(3),BLACK);c.drawPath(shell,q);q.clearShadowLayer();
+            if(clear)drawInside(c,shell);
+            if(picture!=null){
+                android.graphics.BitmapShader photo=new android.graphics.BitmapShader(picture,android.graphics.Shader.TileMode.CLAMP,android.graphics.Shader.TileMode.CLAMP);
+                android.graphics.Matrix fit=new android.graphics.Matrix();fit.setScale(640f/picture.getWidth(),640f/picture.getWidth());photo.setLocalMatrix(fit);
+                float t=.31f;q.setColor(clear?Color.argb(120,255,255,255):Color.WHITE);q.setShader(photo);              // its light and dark, as a warm dark grey
+                q.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{t*.299f,t*.587f,t*.114f,0,0, t*.29f,t*.57f,t*.11f,0,0, t*.28f,t*.55f,t*.105f,0,0, 0,0,0,1,0}));
+                c.drawPath(shell,q);q.setColorFilter(null);q.setColor(Color.WHITE);c.drawPath(round(134,108.5f,505.5f,226.3f,6),q);      // the window and the screws keep their own colours
+                for(float x:new float[]{39.7f,600})for(float y:new float[]{32,328})c.drawCircle(x,y,10.5f,q);q.setShader(null);
+            }
+            q.setStyle(Paint.Style.STROKE);q.setStrokeWidth(.8f);q.setColor(clear?Color.rgb(150,150,154):Color.rgb(92,92,97));c.drawPath(shell,q);
+            q.setStyle(Paint.Style.FILL);
+            drawCard(c,q);
+        }
+        /** The flat sticker round the window in the colour of the station; the door leaves only a rim of it to be seen. */
+        private void drawCard(Canvas c,Paint q){
+            android.graphics.Path paper=shape(73,36,569,36,598,65,598,241,569,270,73,270,44,241,44,65);paper.op(round(125,99,515,235.5f,8),android.graphics.Path.Op.DIFFERENCE);int tint=mix(card,Color.WHITE,.35f);
+            q.setStyle(Paint.Style.FILL);q.setColor(design%3==1?CREAM:card);c.drawPath(paper,q);c.save();c.clipPath(paper);
+            if(design%3==1){q.setColor(card);c.drawRect(44,120,598,146,q);q.setColor(tint);c.drawRect(44,150,598,176,q);q.setColor(mix(card,Color.WHITE,.65f));c.drawRect(44,180,598,206,q);}
+            else if(design%3==2){q.setColor(tint);c.drawRect(44,167,598,270,q);}
+            c.restore();
+        }
+        /** Shadows are not scaled with the canvas, so they are given in pixels. */
+        private float px(float n){return u(n);}
+        private android.graphics.Path round(float l,float t,float r,float b,float corner){android.graphics.Path path=new android.graphics.Path();path.addRoundRect(new RectF(l,t,r,b),corner,corner,android.graphics.Path.Direction.CW);return path;}
+        /** Straight lines from corner to corner. */
+        private android.graphics.Path shape(float... corners){android.graphics.Path path=new android.graphics.Path();path.moveTo(corners[0],corners[1]);for(int i=2;i<corners.length;i+=2)path.lineTo(corners[i],corners[i+1]);path.close();return path;}
+        /** What is seen through a transparent case: the wound tape, its way along the bottom and the two rollers. */
+        private void drawInside(Canvas c,android.graphics.Path shell){
+            Paint q=new Paint(Paint.ANTI_ALIAS_FLAG);c.save();c.clipPath(shell);float[] x={LEFT,RIGHT},wound={115,81};
+            for(int i=0;i<2;i++){q.setStyle(Paint.Style.FILL);q.setColor(Color.rgb(58,40,32));c.drawCircle(x[i],MIDDLE,wound[i],q);q.setStyle(Paint.Style.STROKE);q.setStrokeWidth(.4f);q.setColor(Color.rgb(92,68,56));for(float r=62;r<wound[i];r+=3.5f)c.drawCircle(x[i],MIDDLE,r,q);}
+            q.setStrokeWidth(1.5f);q.setColor(Color.rgb(110,80,64));c.drawLine(LEFT-115,MIDDLE,63,308,q);c.drawLine(66,323,574,323,q);c.drawLine(RIGHT+81,MIDDLE,577,308,q);q.setStyle(Paint.Style.FILL);
+            for(float at:new float[]{66,574}){q.setColor(Color.rgb(215,215,218));c.drawCircle(at,310,13,q);q.setColor(Color.rgb(70,70,74));c.drawCircle(at,310,4.6f,q);}
+            c.restore();
+        }
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(info);info.setScrollable(true);info.addAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);info.addAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);}
+        @Override public boolean performAccessibilityAction(int action,Bundle arguments){
+            if(action==android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD){changeCassette(1);return true;}
+            if(action==android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD){changeCassette(-1);return true;}
+            return super.performAccessibilityAction(action,arguments);
+        }
+    }
+
+    /** A small metal lever in a black slot, up while it is on, with its name above it. */
+    private final class PlateSwitch extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final String name;private final boolean on;private final float place;private float slot=23;
+        /** The switch of the skins, with a place for each. */
+        PlateSwitch(Context c,String name,float place,OnClickListener click){super(c);this.name=name;this.place=place;on=false;slot=39;setContentDescription("Skin: "+name);setOnClickListener(click);setSoundEffectsEnabled(false);}
+        PlateSwitch(Context c,String name,boolean on,OnClickListener click){super(c);this.name=name;this.on=on;place=on?0:1;setSelected(on);setContentDescription(name);setOnClickListener(click);setSoundEffectsEnabled(false);}
+        /** Clicks as it goes down and comes up. */
+        @Override public boolean onTouchEvent(MotionEvent e){int what=e.getActionMasked();if(what==MotionEvent.ACTION_DOWN)clicks.play(Clicks.DOWN);else if(what==MotionEvent.ACTION_UP)clicks.play(Clicks.UP);return super.onTouchEvent(e);}
+        @Override protected void onDraw(Canvas c){
+            float x=getWidth()/2f,top=dp(17),h=dp(slot),lever=top+dp(2)+(h-dp(15))*place;p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(7.5f));p.setColor(on?LED:INK);c.drawText(name,x,dp(11),p);
+            if(modern){
+                p.setColor(on?LED:slot>30?INK:Color.rgb(172,172,172));c.drawRoundRect(new RectF(x-dp(7),top,x+dp(7),top+h),dp(7),dp(7),p);p.setColor(CARD);c.drawCircle(x,lever+dp(5.5f),dp(5.2f),p);return;}
+            p.setColor(shine(150));c.drawRoundRect(new RectF(x-dp(7),top,x+dp(8),top+h+dp(1)),dp(2),dp(2),p);p.setColor(Color.rgb(24,22,20));c.drawRoundRect(new RectF(x-dp(7.5f),top,x+dp(7.5f),top+h),dp(2),dp(2),p);
+            p.setShader(new android.graphics.LinearGradient(0,lever,0,lever+dp(11),black?new int[]{Color.rgb(84,84,87),Color.rgb(76,76,79),Color.rgb(66,66,68)}:new int[]{Color.rgb(232,226,216),Color.rgb(160,154,145),Color.rgb(84,79,73)},null,android.graphics.Shader.TileMode.CLAMP));c.drawRoundRect(new RectF(x-dp(5.5f),lever,x+dp(5.5f),lever+dp(11)),dp(1.5f),dp(1.5f),p);p.setShader(null);
+        }
+    }
+    private final class ProEqBankView extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final float[] gains;private int active=-1;private float preamp;
+        ProEqBankView(Context c){super(c);if(equalizer==null)equalizer=MediaPlayer.Equalizer.create();int n=Math.min(10,MediaPlayer.Equalizer.getBandCount());gains=new float[n];for(int i=0;i<n;i++)gains[i]=equalizer.getAmp(i);preamp=equalizer.getPreAmp();setBackground(new WindowDrawable(0));setContentDescription(activeCustom>=0?"Editable professional ten band equalizer":"Locked factory equalizer preset. Select a custom slot to edit.");}
+        private float top(){return dp(44);}
+        private float bottom(){return getHeight()-dp(34);}
+        private float left(){return dp(44);}
+        private float column(){return (getWidth()-2*left())/Math.max(1,gains.length);}
+        /** Lit segments, one for each decibel, on a grid of dots. */
+        @Override protected void onDraw(Canvas c){
+            float w=getWidth(),top=top(),bottom=bottom(),column=column(),step=(bottom-top)/24;p.setStyle(Paint.Style.FILL);p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(GLOW);p.setTextSize(dp(8));write(c,p,"LOW",left()-dp(14),dp(20));write(c,p,"dB",w/2,dp(16));write(c,p,"HIGH",w-left()+dp(14),dp(20));
+            for(int line=0;line<5;line++){float y=top+line*6*step;String mark=line==2?"0":(line<2?"+":"−")+Math.abs(12-line*6);p.setColor(GLOW);p.setTextSize(dp(8));write(c,p,mark,dp(24),y+dp(3));write(c,p,mark,w-dp(24),y+dp(3));
+                p.setColor(mix(mix(GLOW,Color.WHITE,.35f),WINDOW,line==2?0:.5f));for(int dot=0;dot<=gains.length*3;dot++)c.drawCircle(left()+dot*column/3,y,dp(.7f),p);}
+            for(int i=0;i<gains.length;i++){float x=left()+column*(i+.5f),gain=Math.max(-12f,Math.min(12f,gains[i])),bar=column*.72f/3;int lit=Math.max(1,Math.round(gain+12));
+                for(int n=0;n<lit;n++){float y=bottom-n*step;int glow=black?mix(GLOW,WINDOW,n==lit-1?0:.18f):n==lit-1?mix(GLOW,Color.WHITE,.75f):mix(mix(GLOW,WINDOW,.08f),mix(GLOW,WINDOW,.62f),n/24f);p.setColor(eqEnabled?glow:mix(glow,WINDOW,.65f));
+                    if(modern){p.setColor(mix(n==lit-1?LED:mix(GLOW,WINDOW,.1f+.4f*n/24f),WINDOW,eqEnabled?0:.65f));for(int dot=-2;dot<=2;dot++)c.drawCircle(x+dot*column*.145f,y-step/2,dp(1.9f),p);continue;}
+                    for(int part=0;part<3;part++){float from=x-column*.36f+part*bar;c.drawRect(from,y-step+dp(1),from+bar-dp(1),y,p);}}
+                p.setColor(GLOW);p.setTextSize(dp(7));write(c,p,String.format(Locale.US,"%+.1f",gain),x,dp(32));p.setTextSize(dp(8));write(c,p,formatFrequency(MediaPlayer.Equalizer.getBandFrequency(i)),x,bottom+dp(14));}
+            p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(dp(6));p.setColor(GLOW);write(c,p,String.format(Locale.US,"PREAMP %+.1f dB",preamp),w-dp(modern?24:10),getHeight()-dp(modern?10:8));p.setTextAlign(Paint.Align.LEFT);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){if(activeCustom<0)return false;if(e.getAction()==MotionEvent.ACTION_DOWN){swipeBlocked=true;active=Math.max(0,Math.min(gains.length-1,(int)((e.getX()-left())/column())));setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_MOVE&&active>=0){setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){active=-1;return true;}return true;}
+        private void setGain(float touchY){if(active<0||activeCustom<0)return;float top=top(),bottom=bottom();float gain=12f-(touchY-top)/Math.max(1f,bottom-top)*24f;gain=Math.round(Math.max(-12f,Math.min(12f,gain))*2f)/2f;if(gain!=gains[active])clicks.play(Clicks.TICK);gains[active]=gain;equalizer.setAmp(active,gain);float max=0;for(float g:gains)max=Math.max(max,g);preamp=-Math.max(0f,max-1.5f);equalizer.setPreAmp(preamp);android.content.SharedPreferences.Editor edit=getSharedPreferences("mixtape_eq",MODE_PRIVATE).edit();for(int i=0;i<gains.length;i++)edit.putFloat("custom_"+activeCustom+"_band_"+i,gains[i]);edit.putFloat("custom_"+activeCustom+"_preamp",preamp).apply();saveEq();setContentDescription(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(active))+" at "+String.format(Locale.US,"%+.1f decibels",gain));invalidate();}
+    }
+
 }

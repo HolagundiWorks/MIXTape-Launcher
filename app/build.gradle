@@ -2,16 +2,18 @@ plugins { id 'com.android.application' }
 
 android {
     namespace 'com.codex.carbonaudio'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.codex.carbonaudio'
         minSdk 21
         targetSdk 35
-        versionCode 1
-        versionName '1.0.0-vlc'
-        ndk { abiFilters 'armeabi-v7a' }
+        versionCode 2
+        versionName '2.0.0'
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
     }
+
+    buildFeatures { buildConfig true }
 
     buildTypes {
         release {
@@ -26,4 +28,5 @@ android {
 
 dependencies {
     implementation 'org.videolan.android:libvlc-all:3.7.0'
+    testImplementation 'junit:junit:4.13.2'
 }
