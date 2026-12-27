@@ -117,7 +117,6 @@ public final class RadioService extends Service {
         engine.post(() -> {
             ArrayList<String> options = new ArrayList<>();
             options.add("--no-video");
-            options.add("--network-caching=3000");
             libVLC = new LibVLC(this, options);
             libVLC.setUserAgent("MIXTape", "MIXTape/" + BuildConfig.VERSION_NAME);
             player = new MediaPlayer(libVLC);
@@ -261,6 +260,9 @@ public final class RadioService extends Service {
                 next = new Media(libVLC, stream.sound());
             }
             next.addOption(":no-video");
+            // Three seconds of sound in hand. LibVLC takes 1.5 unless the stream itself says so.
+            next.addOption(":network-caching=3000");
+            next.addOption(":file-caching=3000");       // for the pipe of IcyStream
             next.setEventListener(event -> {
                 if (event.type == IMedia.Event.MetaChanged && mine == asked && stream == null) heard(next.getMeta(IMedia.Meta.NowPlaying));
             });

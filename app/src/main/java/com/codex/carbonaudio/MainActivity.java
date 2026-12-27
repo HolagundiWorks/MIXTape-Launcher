@@ -94,6 +94,8 @@ public final class MainActivity extends Activity implements RadioService.Listene
     private String groupInView = "";
     private boolean htcBeatsActive;
     private MediaPlayer.Equalizer equalizer;
+    /** The faders of the equalizer, in dB. */
+    private float[] curve=new float[Tone.BANDS];
     private String eqProfile="FLAT";
     private int activeCustom=-1;
     private boolean eqEnabled=true;
@@ -421,21 +423,29 @@ public final class MainActivity extends Activity implements RadioService.Listene
         stage.addView(new PlateSwitch(this,eqEnabled?"ON":"OFF",eqEnabled,v->{eqEnabled=!eqEnabled;saveEq();refreshEqualizer();}),modern?frameAt(end-27,3,40,42):frameAt(end-40,1,40,42));
         TextView title=label("GRAPHIC EQUALIZER",15,INK,false);title.setTypeface(engraved);title.setGravity(Gravity.CENTER);stage.addView(modern?new DotLabel(this,"GRAPHIC EQUALIZER",18,false):title,modern?frameAt(edge,8,170,34):frameAt(w/2-85,6,170,34));
         TextView dsp=label(htcBeatsActive?"HTC BEATS":"SOFTWARE EQ",8,htcBeatsActive?LED:MUTED,false);dsp.setTypeface(engraved);dsp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);stage.addView(dsp,frameAt(modern?end-104:end-116,modern?8:6,70,34));
-        stage.addView(new ProEqBankView(this),modern?frameAt(edge,48,end-edge,216):frameAt(11,44,end-11,222));
+        stage.addView(new FaderBank(this),modern?frameAt(edge,48,end-edge,216):frameAt(11,44,end-11,222));
         LinearLayout presets=row(),customs=row();
-        for(final String name:new String[]{"FLAT","BEATS","ROCK","VOCAL","JAZZ","CLASSIC","ELECTRO"})presets.addView(new PlateSwitch(this,name,activeCustom<0&&name.equals(eqProfile),v->{activeCustom=-1;applyEqProfile(name);refreshEqualizer();}),new LinearLayout.LayoutParams(0,-1,1f));
+        for(final String name:Tone.PRESETS)presets.addView(new PlateSwitch(this,name,activeCustom<0&&name.equals(eqProfile),v->{applyEqProfile(name);refreshEqualizer();}),new LinearLayout.LayoutParams(0,-1,1f));
         for(int i=0;i<3;i++){final int slot=i;customs.addView(new PlateSwitch(this,"CUSTOM "+(i+1),activeCustom==i,v->{loadCustomEq(slot);refreshEqualizer();}),new LinearLayout.LayoutParams(0,-1,1f));}
         for(LinearLayout box:new LinearLayout[]{presets,customs}){GradientDrawable line=new GradientDrawable();line.setColor(Color.TRANSPARENT);line.setCornerRadius(dp(4));line.setStroke(Math.max(1,dp(1)),MUTED);box.setBackground(modern?flat(25):line);box.setPadding(dp(modern?GRID:4),dp(2),dp(modern?GRID:4),dp(2));}
         int low=modern?276:273;stage.addView(presets,frameAt(edge,low,part,50));stage.addView(customs,frameAt(edge+part+apart,low,end-edge-apart-part,50));
-        TextView note=label(activeCustom>=0?"DRAG THE BARS  •  SAVED AS YOU GO":"FACTORY PRESET  •  CHOOSE A CUSTOM SLOT TO DRAG THE BARS",7,MUTED,false);note.setTypeface(engraved);note.setGravity(Gravity.CENTER);stage.addView(note,frameAt(edge,modern?332:325,end-edge,15));
+        TextView note=label(activeCustom>=0?"MOVE THE FADERS  •  DOUBLE TAP FOR ZERO  •  SAVED AS YOU GO":"FACTORY PRESET  •  CHOOSE A CUSTOM SLOT TO MOVE THE FADERS",7,MUTED,false);note.setTypeface(engraved);note.setGravity(Gravity.CENTER);stage.addView(note,frameAt(edge,modern?332:325,end-edge,15));
         return page;
     }
 
-    private void applyEqProfile(String profile){
-        eqProfile=profile;equalizer=MediaPlayer.Equalizer.create();int bands=MediaPlayer.Equalizer.getBandCount();float pre="BEATS".equals(profile)?-4f:"ROCK".equals(profile)?-3f:-2f;equalizer.setPreAmp("FLAT".equals(profile)?0:pre);
-        for(int i=0;i<bands;i++){float hz=MediaPlayer.Equalizer.getBandFrequency(i),gain=0;if("BEATS".equals(profile))gain=hz<100?6:hz<300?4:hz<1500?-1:hz<6000?2:3;else if("ROCK".equals(profile))gain=hz<200?4:hz<1000?1:hz<4000?3:2;else if("VOCAL".equals(profile))gain=hz<250?-2:hz<5000?4:1;else if("JAZZ".equals(profile))gain=hz<160?2:hz<1200?1:hz<6000?2:3;else if("CLASSIC".equals(profile))gain=hz<160?2:hz<1000?0:hz<6000?1:2;else if("ELECTRO".equals(profile))gain=hz<160?6:hz<600?2:hz<2500?-2:4;equalizer.setAmp(i,gain);}saveEq();
+    private void applyEqProfile(String profile){activeCustom=-1;eqProfile=profile;curve=Tone.preset(profile);tune();}
+    /** A slot of your own; one not used yet starts from the curve that is on. */
+    private void loadCustomEq(int slot){
+        activeCustom=slot;eqProfile="CUSTOM "+(slot+1);SharedPreferences saved=getSharedPreferences("mixtape_eq",MODE_PRIVATE);
+        if(saved.contains("custom_"+slot+"_band_0"))for(int i=0;i<curve.length;i++)curve[i]=saved.getFloat("custom_"+slot+"_band_"+i,0f);else saveCurve();
+        tune();
     }
-    private void loadCustomEq(int slot){activeCustom=slot;eqProfile="CUSTOM "+(slot+1);equalizer=MediaPlayer.Equalizer.create();int bands=MediaPlayer.Equalizer.getBandCount();android.content.SharedPreferences prefs=getSharedPreferences("mixtape_eq",MODE_PRIVATE);for(int i=0;i<bands;i++)equalizer.setAmp(i,prefs.getFloat("custom_"+slot+"_band_"+i,0f));equalizer.setPreAmp(prefs.getFloat("custom_"+slot+"_preamp",0f));saveEq();}
+    private void saveCurve(){SharedPreferences.Editor edit=getSharedPreferences("mixtape_eq",MODE_PRIVATE).edit();for(int i=0;i<curve.length;i++)edit.putFloat("custom_"+activeCustom+"_band_"+i,curve[i]);edit.apply();}
+    /** Sets the player's filters so that the curve is heard as it is drawn, as loud as it can be without distorting. */
+    private void tune(){
+        float[] filters=Tone.filters(curve);equalizer=MediaPlayer.Equalizer.create();equalizer.setPreAmp(Tone.preamp(filters));
+        for(int i=0;i<Math.min(filters.length,MediaPlayer.Equalizer.getBandCount());i++)equalizer.setAmp(i,filters[i]);saveEq();
+    }
     /** Keeps the choice and gives it to the player. */
     private void saveEq(){getSharedPreferences("mixtape_eq",MODE_PRIVATE).edit().putString("profile",eqProfile).putInt("slot",activeCustom).putBoolean("enabled",eqEnabled).apply();if(radio!=null)radio.setEqualizer(eqEnabled?equalizer:null);}
     private void restoreEq(){SharedPreferences saved=getSharedPreferences("mixtape_eq",MODE_PRIVATE);eqEnabled=saved.getBoolean("enabled",true);int slot=saved.getInt("slot",-1);if(slot>=0)loadCustomEq(slot);else applyEqProfile(saved.getString("profile","FLAT"));}
@@ -1072,28 +1082,62 @@ public final class MainActivity extends Activity implements RadioService.Listene
             p.setShader(new android.graphics.LinearGradient(0,lever,0,lever+dp(11),black?new int[]{Color.rgb(84,84,87),Color.rgb(76,76,79),Color.rgb(66,66,68)}:new int[]{Color.rgb(232,226,216),Color.rgb(160,154,145),Color.rgb(84,79,73)},null,android.graphics.Shader.TileMode.CLAMP));c.drawRoundRect(new RectF(x-dp(5.5f),lever,x+dp(5.5f),lever+dp(11)),dp(1.5f),dp(1.5f),p);p.setShader(null);
         }
     }
-    private final class ProEqBankView extends View {
-        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final float[] gains;private int active=-1;private float preamp;
-        ProEqBankView(Context c){super(c);if(equalizer==null)equalizer=MediaPlayer.Equalizer.create();int n=Math.min(10,MediaPlayer.Equalizer.getBandCount());gains=new float[n];for(int i=0;i<n;i++)gains[i]=equalizer.getAmp(i);preamp=equalizer.getPreAmp();setBackground(new WindowDrawable(0));setContentDescription(activeCustom>=0?"Editable professional ten band equalizer":"Locked factory equalizer preset. Select a custom slot to edit.");}
-        private float top(){return dp(44);}
-        private float bottom(){return getHeight()-dp(34);}
-        private float left(){return dp(44);}
-        private float column(){return (getWidth()-2*left())/Math.max(1,gains.length);}
-        /** Lit segments, one for each decibel, on a grid of dots. */
-        @Override protected void onDraw(Canvas c){
-            float w=getWidth(),top=top(),bottom=bottom(),column=column(),step=(bottom-top)/24;p.setStyle(Paint.Style.FILL);p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);
-            p.setColor(GLOW);p.setTextSize(dp(8));write(c,p,"LOW",left()-dp(14),dp(20));write(c,p,"dB",w/2,dp(16));write(c,p,"HIGH",w-left()+dp(14),dp(20));
-            for(int line=0;line<5;line++){float y=top+line*6*step;String mark=line==2?"0":(line<2?"+":"−")+Math.abs(12-line*6);p.setColor(GLOW);p.setTextSize(dp(8));write(c,p,mark,dp(24),y+dp(3));write(c,p,mark,w-dp(24),y+dp(3));
-                p.setColor(mix(mix(GLOW,Color.WHITE,.35f),WINDOW,line==2?0:.5f));for(int dot=0;dot<=gains.length*3;dot++)c.drawCircle(left()+dot*column/3,y,dp(.7f),p);}
-            for(int i=0;i<gains.length;i++){float x=left()+column*(i+.5f),gain=Math.max(-12f,Math.min(12f,gains[i])),bar=column*.72f/3;int lit=Math.max(1,Math.round(gain+12));
-                for(int n=0;n<lit;n++){float y=bottom-n*step;int glow=black?mix(GLOW,WINDOW,n==lit-1?0:.18f):n==lit-1?mix(GLOW,Color.WHITE,.75f):mix(mix(GLOW,WINDOW,.08f),mix(GLOW,WINDOW,.62f),n/24f);p.setColor(eqEnabled?glow:mix(glow,WINDOW,.65f));
-                    if(modern){p.setColor(mix(n==lit-1?LED:mix(GLOW,WINDOW,.1f+.4f*n/24f),WINDOW,eqEnabled?0:.65f));for(int dot=-2;dot<=2;dot++)c.drawCircle(x+dot*column*.145f,y-step/2,dp(1.9f),p);continue;}
-                    for(int part=0;part<3;part++){float from=x-column*.36f+part*bar;c.drawRect(from,y-step+dp(1),from+bar-dp(1),y,p);}}
-                p.setColor(GLOW);p.setTextSize(dp(7));write(c,p,String.format(Locale.US,"%+.1f",gain),x,dp(32));p.setTextSize(dp(8));write(c,p,formatFrequency(MediaPlayer.Equalizer.getBandFrequency(i)),x,bottom+dp(14));}
-            p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(dp(6));p.setColor(GLOW);write(c,p,String.format(Locale.US,"PREAMP %+.1f dB",preamp),w-dp(modern?24:10),getHeight()-dp(modern?10:8));p.setTextAlign(Paint.Align.LEFT);
+    /** The ten faders of the equalizer, on the plate itself. The slot is lit from zero to the cap. */
+    private final class FaderBank extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int active=-1,tapped=-1;private long tappedAt;private float held;
+        FaderBank(Context c){
+            super(c);GradientDrawable line=new GradientDrawable();line.setColor(Color.TRANSPARENT);line.setCornerRadius(dp(4));line.setStroke(Math.max(1,dp(1)),MUTED);setBackground(modern?flat(36):line);
+            setContentDescription(activeCustom>=0?"Ten faders of your own equalizer":"The faders of a preset. Choose a custom slot to move them.");
         }
-        @Override public boolean onTouchEvent(MotionEvent e){if(activeCustom<0)return false;if(e.getAction()==MotionEvent.ACTION_DOWN){swipeBlocked=true;active=Math.max(0,Math.min(gains.length-1,(int)((e.getX()-left())/column())));setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_MOVE&&active>=0){setGain(e.getY());return true;}if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){active=-1;return true;}return true;}
-        private void setGain(float touchY){if(active<0||activeCustom<0)return;float top=top(),bottom=bottom();float gain=12f-(touchY-top)/Math.max(1f,bottom-top)*24f;gain=Math.round(Math.max(-12f,Math.min(12f,gain))*2f)/2f;if(gain!=gains[active])clicks.play(Clicks.TICK);gains[active]=gain;equalizer.setAmp(active,gain);float max=0;for(float g:gains)max=Math.max(max,g);preamp=-Math.max(0f,max-1.5f);equalizer.setPreAmp(preamp);android.content.SharedPreferences.Editor edit=getSharedPreferences("mixtape_eq",MODE_PRIVATE).edit();for(int i=0;i<gains.length;i++)edit.putFloat("custom_"+activeCustom+"_band_"+i,gains[i]);edit.putFloat("custom_"+activeCustom+"_preamp",preamp).apply();saveEq();setContentDescription(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(active))+" at "+String.format(Locale.US,"%+.1f decibels",gain));invalidate();}
+        private float top(){return dp(42);}
+        private float bottom(){return getHeight()-dp(36);}
+        private float left(){return dp(44);}
+        private float column(){return (getWidth()-2*left())/curve.length;}
+        private float place(float gain){return top()+(12f-Math.max(-12f,Math.min(12f,gain)))/24f*(bottom()-top());}
+        @Override protected void onDraw(Canvas c){
+            float w=getWidth(),column=column(),zero=place(0);p.setStyle(Paint.Style.FILL);p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);
+            for(int mark=12;mark>=-12;mark-=6){float y=place(mark);String text=mark==0?"0":(mark>0?"+":"−")+Math.abs(mark);p.setColor(INK);p.setTextSize(dp(8));c.drawText(text,dp(26),y+dp(3),p);c.drawText(text,w-dp(26),y+dp(3),p);}
+            for(int i=0;i<curve.length;i++){
+                float x=left()+column*(i+.5f),y=place(curve[i]);
+                p.setColor(modern?Color.rgb(200,200,200):MUTED);for(int mark=12;mark>=-12;mark-=3){float reach=dp(mark%6==0?15:11),at=place(mark);c.drawRect(x-reach,at-dp(.4f),x-dp(6),at+dp(.4f),p);c.drawRect(x+dp(6),at-dp(.4f),x+reach,at+dp(.4f),p);}
+                drawSlot(c,x,y,zero);drawCap(c,x,y,i==active);
+                p.setTypeface(engraved);p.setTextAlign(Paint.Align.CENTER);p.setColor(curve[i]!=0&&eqEnabled?LED:INK);p.setTextSize(dp(7.5f));c.drawText(curve[i]==0?"0":String.format(Locale.US,"%+.1f",curve[i]),x,dp(24),p);
+                p.setColor(INK);p.setTextSize(dp(8));c.drawText(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(i)),x,bottom()+dp(20),p);
+            }
+            p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(dp(6));p.setColor(MUTED);c.drawText(String.format(Locale.US,"PREAMP %+.1f dB",equalizer.getPreAmp()-Tone.UNCHANGED),w-dp(modern?30:10),getHeight()-dp(modern?6:5),p);p.setTextAlign(Paint.Align.LEFT);
+        }
+        private void drawSlot(Canvas c,float x,float y,float zero){
+            float half=dp(modern?2:2.5f),from=top()-dp(5),to=bottom()+dp(5);
+            if(!modern){p.setColor(shine(170));c.drawRoundRect(new RectF(x-half,from,x+half+dp(1),to+dp(1)),half,half,p);}
+            p.setColor(modern?Color.rgb(214,214,214):black?Color.rgb(10,10,11):Color.rgb(24,22,20));c.drawRoundRect(new RectF(x-half,from,x+half,to),half,half,p);
+            if(!eqEnabled||y==zero)return;
+            float lamp=dp(modern?2:1.3f);p.setColor(modern?LED:GLOW);if(black)p.setColor(LED);c.drawRect(x-lamp,Math.min(y,zero),x+lamp,Math.max(y,zero),p);
+        }
+        private void drawCap(Canvas c,float x,float y,boolean touched){
+            if(modern){p.setColor(touched?LED:INK);c.drawCircle(x,y,dp(touched?10:9),p);p.setColor(CARD);c.drawCircle(x,y,dp(3),p);return;}
+            float wide=dp(13),high=dp(7.5f);
+            p.setColor(Color.argb(black?90:70,0,0,0));c.drawRoundRect(new RectF(x-wide-dp(.5f),y-high+dp(1.5f),x+wide+dp(.5f),y+high+dp(3)),dp(2.5f),dp(2.5f),p);      // its shadow on the plate
+            p.setColor(Color.BLACK);p.setShader(new android.graphics.LinearGradient(0,y-high,0,y+high,black?new int[]{Color.rgb(86,86,89),Color.rgb(62,62,64),Color.rgb(44,44,46),Color.rgb(62,62,64),Color.rgb(50,50,52)}:new int[]{Color.rgb(248,244,236),Color.rgb(206,200,190),Color.rgb(142,136,127),Color.rgb(214,208,198),Color.rgb(150,144,135)},new float[]{0,.3f,.5f,.7f,1},android.graphics.Shader.TileMode.CLAMP));
+            c.drawRoundRect(new RectF(x-wide,y-high,x+wide,y+high),dp(2),dp(2),p);p.setShader(null);
+            p.setColor(black||touched?LED:Color.rgb(30,28,26));c.drawRect(x-wide+dp(2),y-dp(.8f),x+wide-dp(2),y+dp(.8f),p);      // the line that points at the scale
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){
+            if(activeCustom<0)return false;
+            int what=e.getActionMasked();
+            if(what==MotionEvent.ACTION_DOWN){
+                swipeBlocked=true;active=Math.max(0,Math.min(curve.length-1,(int)((e.getX()-left())/column())));
+                boolean twice=active==tapped&&e.getEventTime()-tappedAt<350;tapped=twice?-1:active;tappedAt=e.getEventTime();
+                if(twice){setGain(0);active=-1;}else{held=Math.abs(e.getY()-place(curve[active]))<dp(12)?e.getY()-place(curve[active]):0;setGain(gainAt(e.getY()-held));}invalidate();
+            }else if(what==MotionEvent.ACTION_MOVE&&active>=0)setGain(gainAt(e.getY()-held));
+            else if(what==MotionEvent.ACTION_UP||what==MotionEvent.ACTION_CANCEL){active=-1;invalidate();}
+            return true;
+        }
+        private float gainAt(float touchY){float gain=12f-(touchY-top())/Math.max(1f,bottom()-top())*24f;return Math.round(Math.max(-12f,Math.min(12f,gain))*2f)/2f;}
+        private void setGain(float gain){
+            if(gain==curve[active])return;
+            clicks.play(Clicks.TICK);curve[active]=gain;saveCurve();tune();
+            setContentDescription(formatFrequency(MediaPlayer.Equalizer.getBandFrequency(active))+" at "+String.format(Locale.US,"%+.1f decibels",gain));invalidate();
+        }
     }
 
 }

@@ -23,8 +23,9 @@ the next station and down for the previous one, round the group of the station t
 cassette but its window with the two wheels. The screen above it shows the station, the song and the
 artist, which come in from the right and leave to the left. Back returns to the cassette from the other pages.
 
-The equalizer shows a lit bar for each of its ten bands. The switches below choose a preset or a slot of your own; in your own
-slot, drag the bars.
+The equalizer has a fader for each of its ten bands, lit from zero to its cap. The switches below choose a preset or a slot of your
+own; in your own slot, move the faders. An unused slot starts from the curve that is on, and a double tap sets a fader to zero.
+Each band is heard as its fader shows, and the level is set so that a boost does not distort.
 
 The switch at the left of the volume knob changes the skin; the layout is the same in all three:
 
@@ -41,7 +42,7 @@ The switch at the left of the volume knob changes the skin; the layout is the sa
 
 Korean and Indian scripts, which the segments of BLACK and the dots of MODERN cannot show, keep an ordinary font.
 
-Keys and switches click and give a short buzz under the finger, and the knob and the bars tick at each step. Each
+Keys and switches click and give a short buzz under the finger, and the knob and the faders tick at each step. Each
 skin has its own sounds: metal in SILVER, soft rubber in BLACK and clean electronic tones in MODERN. These sounds follow the
 phone: they are silent in its silent and vibrate modes.
 

@@ -3,12 +3,12 @@
 # Colours are close to those of the station where known, otherwise chosen to fit; "clear" is a transparent cassette. Fonts are those of assets/fonts.
 # Check them with: python tools/check-stations.py
 International | BBC World Service | UK | programme | #BB1919 anton | https://stream.live.vc.bbcmedia.co.uk/bbc_world_service
-International | Radio Paradise Main Mix | USA | songs | #1E5AA8 allison | https://stream.radioparadise.com/mp3-128
-International | Radio Paradise Mellow Mix | USA | songs | #3B8686 allura | https://stream.radioparadise.com/mellow-128
-International | Radio Paradise Global Mix | USA | songs | #C8662B righteous | https://stream.radioparadise.com/global-128
-International | SomaFM Groove Salad | USA | songs | #6FA83C righteous | https://ice6.somafm.com/groovesalad-128-mp3
+International | Radio Paradise Main Mix | USA | songs | #1E5AA8 allison | https://stream.radioparadise.com/aac-320
+International | Radio Paradise Mellow Mix | USA | songs | #3B8686 allura | https://stream.radioparadise.com/mellow-320
+International | Radio Paradise Global Mix | USA | songs | #C8662B righteous | https://stream.radioparadise.com/global-320
+International | SomaFM Groove Salad | USA | songs | #6FA83C righteous | https://ice6.somafm.com/groovesalad-256-mp3
 International | SomaFM Secret Agent | USA | songs | clear #C0392B bebasneue | https://ice6.somafm.com/secretagent-128-mp3
-International | SomaFM Underground 80s | USA | songs | clear #E83E9C monoton | https://ice6.somafm.com/u80s-128-mp3
+International | SomaFM Underground 80s | USA | songs | clear #E83E9C monoton | https://ice6.somafm.com/u80s-256-mp3
 International | KEXP Seattle | USA | songs | #FBAE17 caveatbrush | https://kexp.streamguys1.com/kexp160.aac
 International | YourClassical Relax | USA | songs | #5B3F8C abrilfatface | https://relax.stream.publicradio.org/relax.mp3
 International | NPR | USA | programme | #237BBD courierprime | https://npr-ice.streamguys1.com/live.mp3
@@ -151,11 +151,11 @@ Classical | NPO Klassiek | Netherlands | songs | clear #E4572E righteous | https
 Classical | WQXR | USA | songs | #1E5AA8 bebasneue | https://stream.wqxr.org/wqxr-web
 Classical | Classical KING | USA | songs title first | #5B3F8C abrilfatface | https://classicalking.streamguys1.com/king-fm-aac-128k
 Classical | WCRB Boston | USA | programme | clear #2E7D32 allison | https://wgbh-live.streamguys1.com/classical-hi
-Jazz | Jazz24 | USA | songs | #0B5FA5 righteous | https://knkx-live-a.edge.audiocdn.com/6285_128k
+Jazz | Jazz24 | USA | songs | #0B5FA5 righteous | https://knkx-live-a.edge.audiocdn.com/6285_256k
 Jazz | KJazz 88.1 | USA | songs | clear #1E88E5 pacifico | https://streaming.live365.com/a49833
 Jazz | WWOZ New Orleans | USA | programme | #F2A900 bungee | https://wwoz-sc.streamguys1.com/wwoz-hi.mp3
 Jazz | WDCB Chicago | USA | programme | #37474F bebasneue | https://wdcb-ice.streamguys1.com/wdcb128
-Jazz | SomaFM Sonic Universe | USA | songs | clear #26A69A audiowide | https://ice6.somafm.com/sonicuniverse-128-mp3
+Jazz | SomaFM Sonic Universe | USA | songs | clear #26A69A audiowide | https://ice6.somafm.com/sonicuniverse-256-mp3
 Jazz | Radio Swiss Jazz | Switzerland | songs | #A6192E allura | https://stream.srg-ssr.ch/srgssr/rsj/mp3/128
 Jazz | TSF Jazz | France | programme | #D81B60 abrilfatface | https://tsfjazz.ice.infomaniak.ch/tsfjazz-high.mp3
 Jazz | Jazz Radio | France | programme | #212121 monoton | https://jazzradio.ice.infomaniak.ch/jazzradio-high.mp3
