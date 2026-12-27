@@ -32,6 +32,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.util.Log;
 
 import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
@@ -78,6 +79,9 @@ public final class RadioService extends Service {
     private LibVLC libVLC;
     private MediaPlayer player;
     private Media media;
+    private Cleaner cleaner;
+    private final Runnable cleanAgain = () -> clean(cleaning());
+    private int soundSession;
     private volatile IcyStream stream;
     /** Counts the streams asked for; events of an earlier one are ignored. */
     private volatile int asked;
@@ -110,6 +114,7 @@ public final class RadioService extends Service {
         String url = saved.getString("station", "");
         for (Station one : stations) if (one.url.equals(url)) station = one;
 
+        soundSession = audio.generateAudioSessionId();
         LibVLC.loadLibraries();
         engineThread = new HandlerThread("radio");
         engineThread.start();
@@ -117,10 +122,12 @@ public final class RadioService extends Service {
         engine.post(() -> {
             ArrayList<String> options = new ArrayList<>();
             options.add("--no-video");
+            options.add("--audiotrack-session-id=" + soundSession);      // where the cleaner is
             libVLC = new LibVLC(this, options);
             libVLC.setUserAgent("MIXTape", "MIXTape/" + BuildConfig.VERSION_NAME);
             player = new MediaPlayer(libVLC);
             player.setEventListener(this::onPlayerEvent);
+            clean(cleaning());
         });
         startSession();
         connectivity.registerNetworkCallback(new NetworkRequest.Builder()
@@ -157,6 +164,7 @@ public final class RadioService extends Service {
         engine.post(() -> {
             player.setEventListener(null);
             halt();
+            clean(Cleaner.OFF);
             if (media != null) media.release();
             player.release();
             libVLC.release();
@@ -180,6 +188,30 @@ public final class RadioService extends Service {
     boolean wanted() { return state != State.STOPPED && state != State.FAILED; }
 
     void setEqualizer(MediaPlayer.Equalizer equalizer) { engine.post(() -> player.setEqualizer(equalizer)); }
+
+    /** How strongly the sound is cleaned; LIGHT unless chosen otherwise. */
+    int cleaning() { return getSharedPreferences("radio", MODE_PRIVATE).getInt("cleaner", Cleaner.LIGHT); }
+
+    void setCleaning(int strength) {
+        getSharedPreferences("radio", MODE_PRIVATE).edit().putInt("cleaner", strength).apply();
+        engine.post(() -> clean(strength));
+    }
+
+    /** On the engine's thread. */
+    private void clean(int strength) {
+        engine.removeCallbacks(cleanAgain);
+        if (cleaner != null) cleaner.release();
+        cleaner = null;
+        if (strength == Cleaner.OFF || !Cleaner.available()) return;
+        try {
+            cleaner = new Cleaner(soundSession, strength, () -> {
+                engine.removeCallbacks(cleanAgain);
+                engine.postDelayed(cleanAgain, 300);      // LibVLC is done with it by then
+            });
+        } catch (RuntimeException e) {               // a phone without the effect plays the sound as it is
+            Log.w("MIXTape", "The sound cannot be cleaned", e);
+        }
+    }
 
     void toggle() { if (wanted()) stop(); else play(station); }
 

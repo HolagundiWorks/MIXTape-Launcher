@@ -27,6 +27,10 @@ The equalizer has a fader for each of its ten bands, lit from zero to its cap. T
 own; in your own slot, move the faders. An unused slot starts from the curve that is on, and a double tap sets a fader to zero.
 Each band is heard as its fader shows, and the level is set so that a boost does not distort.
 
+The SOUND CLEANER switch above the faders has three places. LIGHT and STRONG turn down hiss and rumble in the quiet parts, even out
+the level a little and stop the peaks; STRONG also softens the highest tones, for weak streams. It uses Android's Dynamics
+Processing effect and is left out before Android 9. It cannot bring back what a station left out of its stream.
+
 The switch at the left of the volume knob changes the skin; the layout is the same in all three:
 
 - **SILVER**: brushed metal, green pixels and a needle meter.

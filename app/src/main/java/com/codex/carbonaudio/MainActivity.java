@@ -423,6 +423,10 @@ public final class MainActivity extends Activity implements RadioService.Listene
         stage.addView(new PlateSwitch(this,eqEnabled?"ON":"OFF",eqEnabled,v->{eqEnabled=!eqEnabled;saveEq();refreshEqualizer();}),modern?frameAt(end-27,3,40,42):frameAt(end-40,1,40,42));
         TextView title=label("GRAPHIC EQUALIZER",15,INK,false);title.setTypeface(engraved);title.setGravity(Gravity.CENTER);stage.addView(modern?new DotLabel(this,"GRAPHIC EQUALIZER",18,false):title,modern?frameAt(edge,8,170,34):frameAt(w/2-85,6,170,34));
         TextView dsp=label(htcBeatsActive?"HTC BEATS":"SOFTWARE EQ",8,htcBeatsActive?LED:MUTED,false);dsp.setTypeface(engraved);dsp.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);stage.addView(dsp,frameAt(modern?end-104:end-116,modern?8:6,70,34));
+        if(radio!=null&&Cleaner.available()){
+            stage.addView(new PlateSwitch(this,radio.cleaning(),v->{radio.setCleaning((radio.cleaning()+1)%3);refreshEqualizer();}),modern?frameAt(end-159,3,44,42):frameAt(edge,1,44,42));
+            TextView cleaner=label("SOUND CLEANER",8,MUTED,false);cleaner.setTypeface(engraved);cleaner.setGravity((modern?Gravity.RIGHT:Gravity.LEFT)|Gravity.CENTER_VERTICAL);stage.addView(cleaner,modern?frameAt(end-242,8,78,34):frameAt(edge+50,6,90,34));
+        }
         stage.addView(new FaderBank(this),modern?frameAt(edge,48,end-edge,216):frameAt(11,44,end-11,222));
         LinearLayout presets=row(),customs=row();
         for(final String name:Tone.PRESETS)presets.addView(new PlateSwitch(this,name,activeCustom<0&&name.equals(eqProfile),v->{applyEqProfile(name);refreshEqualizer();}),new LinearLayout.LayoutParams(0,-1,1f));
@@ -1072,6 +1076,8 @@ public final class MainActivity extends Activity implements RadioService.Listene
         /** The switch of the skins, with a place for each. */
         PlateSwitch(Context c,String name,float place,OnClickListener click){super(c);this.name=name;this.place=place;on=false;slot=39;setContentDescription("Skin: "+name);setOnClickListener(click);setSoundEffectsEnabled(false);}
         PlateSwitch(Context c,String name,boolean on,OnClickListener click){super(c);this.name=name;this.on=on;place=on?0:1;setSelected(on);setContentDescription(name);setOnClickListener(click);setSoundEffectsEnabled(false);}
+        /** The switch of the sound cleaner, with a place for each strength. */
+        PlateSwitch(Context c,int strength,OnClickListener click){super(c);name=Cleaner.NAMES[strength];on=strength!=Cleaner.OFF;place=1-strength/2f;setSelected(on);setContentDescription("Sound cleaner: "+name);setOnClickListener(click);setSoundEffectsEnabled(false);}
         /** Clicks as it goes down and comes up. */
         @Override public boolean onTouchEvent(MotionEvent e){int what=e.getActionMasked();if(what==MotionEvent.ACTION_DOWN)clicks.play(Clicks.DOWN);else if(what==MotionEvent.ACTION_UP)clicks.play(Clicks.UP);return super.onTouchEvent(e);}
         @Override protected void onDraw(Canvas c){
