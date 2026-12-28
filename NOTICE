@@ -3,5 +3,16 @@ Copyright 2026 HolagundiWorks, for the changes made here
 
 This app is built inside a fork of VLC for Android (https://code.videolan.org/videolan/vlc-android),
 Copyright the VideoLAN project and contributors, under the GNU General Public License version 2 or later; see LICENSE.
-LibVLC is under the GNU Lesser General Public License. Third-party fonts, icons and names remain under their owners' terms.
-The fonts in app/src/main/assets/fonts, from Google Fonts, are under the SIL Open Font License 1.1; their licences lie beside them.
+MIXTape is free software: you can redistribute it and change it under the terms of that licence, version 2 or, at your option,
+any later version. It comes without any warranty.
+
+Parts by others, under their own licences:
+
+- LibVLC 3.7.0 by VideoLAN (https://code.videolan.org/videolan/vlc-android) plays the sound. GNU Lesser General Public License 2.1
+  or later; see licences/LGPL-2.1.txt.
+- The icons ic_carbon_* follow IBM's Carbon Design System and the icons ic_material_* Google's Material Icons. Apache License 2.0;
+  see licences/Apache-2.0.txt. That licence goes with version 3 of the GPL, but not with version 2 alone.
+- The fonts in app/src/main/assets/fonts, from Google Fonts. SIL Open Font License 1.1; their licences lie beside them.
+- The Gradle wrapper. Apache License 2.0.
+
+The stations, their streams and their names belong to their broadcasters. MIXTape is not connected with them or with VideoLAN.

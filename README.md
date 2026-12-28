@@ -106,8 +106,13 @@ gradlew assembleDebug testDebugUnitTest
 
 The APK is for Android 5.0 and later, on 32-bit and 64-bit ARM phones.
 
+For a release, make a key once with `tools/New-ReleaseKey.ps1`. It asks for a password and puts the key and its settings into
+`.mixtape` in your user folder, outside the repository. Then `gradlew assembleRelease` signs the APK with it; without a key the APK
+comes out unsigned. Back the key up: an installed MIXTape can only be updated by an APK with the same key.
+
 ## Licence
 
-This began inside a fork of [VLC for Android](https://code.videolan.org/videolan/vlc-android) and keeps its licence, the GPL
-version 2 or later; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Sound is played by VideoLAN's LibVLC 3.7.0, under the LGPL.
+MIXTape is free software under the GNU General Public License, version 2 or any later version; see [LICENSE](LICENSE). It began inside
+a fork of [VLC for Android](https://code.videolan.org/videolan/vlc-android) and keeps its licence. Sound is played by VideoLAN's LibVLC
+3.7.0, under the LGPL. [NOTICE](NOTICE) lists the parts by others and their licences.
 The stations and their names belong to their broadcasters.
