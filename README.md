@@ -110,6 +110,8 @@ For a release, make a key once with `tools/New-ReleaseKey.ps1`. It asks for a pa
 `.mixtape` in your user folder, outside the repository. Then `gradlew assembleRelease` signs the APK with it; without a key the APK
 comes out unsigned. Back the key up: an installed MIXTape can only be updated by an APK with the same key.
 
+Developed by Holagundi Works · [office@hcworks.in](mailto:office@hcworks.in) · Made in Hosapete 🇮🇳
+
 ## Licence
 
 MIXTape is free software under the GNU General Public License, version 2 or any later version; see [LICENSE](LICENSE). It began inside
